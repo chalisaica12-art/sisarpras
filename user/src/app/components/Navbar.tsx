@@ -96,6 +96,9 @@ export default function Navbar() {
     "pengguna@gmail.com"
   );
 
+  const [profilePhoto, setProfilePhoto] =
+    useState<string | null>(null);
+
   const profileWrapRef =
     useRef<HTMLDivElement>(null);
 
@@ -168,6 +171,46 @@ export default function Navbar() {
     return () => {
       mounted = false;
       subscription.unsubscribe();
+    };
+  }, []);
+
+  /* =========================
+     LOAD FOTO PROFIL
+  ========================= */
+
+  useEffect(() => {
+    const loadProfilePhoto = () => {
+      try {
+        setProfilePhoto(
+          localStorage.getItem("sisarpras-profile-photo")
+        );
+      } catch {
+        setProfilePhoto(null);
+      }
+    };
+
+    loadProfilePhoto();
+
+    window.addEventListener(
+      "sisarpras-profile-photo-updated",
+      loadProfilePhoto
+    );
+
+    window.addEventListener(
+      "storage",
+      loadProfilePhoto
+    );
+
+    return () => {
+      window.removeEventListener(
+        "sisarpras-profile-photo-updated",
+        loadProfilePhoto
+      );
+
+      window.removeEventListener(
+        "storage",
+        loadProfilePhoto
+      );
     };
   }, []);
 
@@ -479,7 +522,22 @@ export default function Navbar() {
                 aria-expanded={profileOpen}
                 aria-haspopup="menu"
               >
-                <UserIcon />
+                {profilePhoto ? (
+                  <img
+                    src={profilePhoto}
+                    alt="Foto profil"
+                    onError={() => setProfilePhoto(null)}
+                    style={{
+                      width: "100%",
+                      height: "100%",
+                      objectFit: "cover",
+                      borderRadius: "50%",
+                      display: "block",
+                    }}
+                  />
+                ) : (
+                  <UserIcon />
+                )}
               </button>
 
               {/* PROFILE DROPDOWN */}
@@ -502,11 +560,26 @@ export default function Navbar() {
                         styles.profileAvatarLarge
                       }
                     >
-                      <UserIcon
-                        className={
-                          styles.profileAvatarIcon
-                        }
-                      />
+                      {profilePhoto ? (
+                        <img
+                          src={profilePhoto}
+                          alt="Foto profil"
+                          onError={() => setProfilePhoto(null)}
+                          style={{
+                            width: "38px",
+                            height: "38px",
+                            objectFit: "cover",
+                            borderRadius: "50%",
+                            display: "block",
+                          }}
+                        />
+                      ) : (
+                        <UserIcon
+                          className={
+                            styles.profileAvatarIcon
+                          }
+                        />
+                      )}
                     </div>
 
                     <div

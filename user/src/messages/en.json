@@ -46,6 +46,7 @@
   "informationDescription": "Latest updates regarding services, maintenance, and school facilities and infrastructure announcements.",
   "previousInformation": "Previous information",
   "nextInformation": "Next information",
+  "noActiveInformation": "No active information available.",
 
   "active": "Active",
   "important": "Important",
@@ -71,7 +72,7 @@
   "determineLocationDescription": "Select the location or room, then enter the name of the damaged item.",
 
   "explainDamage": "Describe the Damage",
-  "explainDamageDescription": "Clearly describe the type and condition of the damage. Include a photo if available.",
+  "explainDamageDescription": "Clearly describe the type and condition of the damage. Include a photo.",
 
   "determineUrgency": "Determine Urgency and Submit the Report",
   "determineUrgencyDescription": "Choose the urgency level according to the damage condition, then submit the report.",
@@ -159,8 +160,10 @@
   "guide": "Reporting Guide",
   "guideReporter": "Fill in reporter data: Enter your name, WhatsApp number, and active email.",
   "guideLocation": "Determine the location of the damaged facility clearly.",
-  "guideDamage": "Clearly describe the type and condition of the damage. Include a photo if available.",
+  "guideDamage": "Clearly describe the type and condition of the damage. Include a photo.",
   "guideUrgency": "Determine the urgency level according to the damage condition, then submit the report."
+
+  
 },
 
   "Reports": {
@@ -186,7 +189,8 @@
     "from": "of",
     "reports": "facility and infrastructure reports",
     "previous": "Previous",
-    "next": "Next"
+    "next": "Next",
+    "removeFromList": "Remove from list"
   },
 
   "Detail": {
@@ -377,5 +381,24 @@
   "saveChanges": "Save Changes",
   "photoSizeError": "Photo size must not exceed 2 MB.",
   "saveSuccess": "Profile changes have been saved successfully."
-}
+},
+  "ReportNotifications": {
+    "photoFormat": "Photo format must be JPG, JPEG, or PNG.",
+    "photoSize": "The maximum photo size is 3 MB. Please choose a smaller photo.",
+    "photoSaved": "Photo saved successfully.",
+    "photoSaveFailed": "The photo could not be saved as a draft. Check your browser storage and select the photo again.",
+    "requiredFields": "Please complete all required fields first.",
+    "photoRequired": "A damage evidence photo must be uploaded before submitting the report.",
+    "uploadFailed": "Photo upload failed: {message}. Make sure the Storage upload policy is configured.",
+    "insertFailed": "The photo was uploaded, but the report was not saved: {message}. Check the INSERT permission for the pengaduan table in Supabase.",
+    "submitSuccess": "Report submitted successfully. Report number: {number}",
+    "genericError": "An error occurred while submitting the report.",
+    "removed": "Report successfully removed from the list.",
+    "removeFailed": "The report could not be hidden from the list.",
+    "cancel": "Cancel",
+    "close": "Close notification",
+    "loadingTitle": "Loading reports...",
+    "loadingDescription": "Report data is being retrieved from the system.",
+    "maxPhotoSize": "Max. 3 MB"
+  }
 }

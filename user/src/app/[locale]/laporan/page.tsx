@@ -119,26 +119,6 @@ function ArrowRightIcon() {
   );
 }
 
-function DraftIcon() {
-  return (
-    <svg
-      width="16"
-      height="16"
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.8"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    >
-      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z" />
-      <path d="M14 2v6h6" />
-      <path d="M8 13h8" />
-      <path d="M8 17h5" />
-    </svg>
-  );
-}
-
 function ImageIcon() {
   return (
     <svg
@@ -174,10 +154,7 @@ type ReportStatus =
   | "Submitted"
   | "Verified"
   | "Processed"
-  | "Completed"
-  | "Draft";
-
-type DatabaseStatus = "Pending" | "Diproses" | "Selesai";
+  | "Completed";
 
 type Report = {
   id: string;
@@ -189,19 +166,38 @@ type Report = {
 
   status: ReportStatus;
   image?: string;
+  localOnly?: boolean;
 };
 
 /* =========================
    STATUS MAPPING
 ========================= */
 
-function mapDatabaseStatus(status: DatabaseStatus): ReportStatus {
-  switch (status) {
-    case "Pending":
+function mapDatabaseStatus(status: string): ReportStatus {
+  // Normalisasi status dari admin agar variasi ejaan/kapitalisasi
+  // tetap tampil dengan status yang benar di sisi pelapor.
+  const normalized = (status ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+
+  switch (normalized) {
+    case "draft":
       return "Submitted";
-    case "Diproses":
+    case "pending":
+    case "terkirim":
+    case "submitted":
+      return "Submitted";
+    case "verified":
+    case "verifikasi":
+    case "diverifikasi":
+    case "terverifikasi":
+      return "Verified";
+    case "diproses":
+    case "processed":
       return "Processed";
-    case "Selesai":
+    case "selesai":
+    case "completed":
       return "Completed";
     default:
       return "Submitted";
@@ -232,6 +228,7 @@ function formatReportDate(date: string, locale: string) {
 export default function ReportsPage() {
   const locale = useLocale();
   const t = useTranslations("Reports");
+  const tn = useTranslations("ReportNotifications");
 
   const language: Language =
     locale === "id" ? "id" : "en";
@@ -240,62 +237,232 @@ export default function ReportsPage() {
     useState<ReportStatus>("All");
 
   const [search, setSearch] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const reportsPerPage = 5;
   const [reports, setReports] = useState<Report[]>([]);
   const [loading, setLoading] = useState(true);
+  const [notification, setNotification] = useState<{
+    message: string;
+    type: "success" | "error";
+  } | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  async function loadReports() {
+  async function loadReports(
+    userOverride?: { id: string } | null,
+    authProvided = false
+  ) {
     setLoading(true);
 
-    const {
-      data: { user },
-    } = await supabase.auth.getUser();
+    try {
+      let user: { id: string } | null = null;
 
-    if (!user) {
+      if (authProvided) {
+        user = userOverride ?? null;
+      } else {
+        const {
+          data: { session },
+          error: sessionError,
+        } = await supabase.auth.getSession();
+
+        if (sessionError) {
+          console.error("Gagal memeriksa sesi login:", sessionError);
+        }
+
+        user = session?.user ? { id: session.user.id } : null;
+      }
+
+      const hiddenIds: string[] = (() => {
+        try {
+          return JSON.parse(
+            localStorage.getItem("sisarpras-hidden-user-reports") || "[]"
+          );
+        } catch {
+          return [];
+        }
+      })();
+
+      // Laporan pelapor tanpa login hanya tersedia di browser tempat laporan dikirim.
+      let anonymousReports: Report[] = [];
+
+      try {
+        const savedAnonymousReports = JSON.parse(
+          localStorage.getItem("sisarpras-anonymous-reports") || "[]"
+        );
+
+        const savedItems = Array.isArray(savedAnonymousReports)
+          ? savedAnonymousReports
+          : [];
+
+        anonymousReports = await Promise.all(
+          savedItems.map(async (item: any) => {
+            const reportNumber = String(item.nomor || item.id || "");
+            let latestStatus = item.status || "Pending";
+
+            if (reportNumber) {
+              try {
+                const { data: statusData, error: statusError } =
+                  await supabase.rpc("get_public_report_status", {
+                    p_nomor: reportNumber,
+                  });
+
+                const statusRow = Array.isArray(statusData)
+                  ? statusData[0]
+                  : statusData;
+
+                if (!statusError && statusRow?.status) {
+                  latestStatus = statusRow.status;
+                  item.status = statusRow.status;
+                  item.updated_at = statusRow.updated_at || item.updated_at;
+                } else if (statusError) {
+                  console.warn(
+                    "Status laporan anonim belum dapat disinkronkan:",
+                    statusError.message
+                  );
+                }
+              } catch (statusError) {
+                console.warn("Gagal memperbarui status laporan anonim:", statusError);
+              }
+            }
+
+            return {
+              id: reportNumber,
+              date: formatReportDate(item.created_at || new Date().toISOString(), locale),
+              title: {
+                id: item.barang || "Laporan kerusakan",
+                en: item.barang || "Damage report",
+              },
+              location: {
+                id: item.lokasi || "Lokasi belum diisi",
+                en: item.lokasi || "Location not entered",
+              },
+              description: {
+                id: item.deskripsi || "-",
+                en: item.deskripsi || "-",
+              },
+              status: mapDatabaseStatus(latestStatus),
+              image: item.foto_url || undefined,
+              localOnly: true,
+            };
+          })
+        );
+
+        localStorage.setItem(
+          "sisarpras-anonymous-reports",
+          JSON.stringify(savedItems)
+        );
+      } catch (localError) {
+        console.error("Gagal membaca laporan lokal:", localError);
+      }
+
+      let databaseReports: Report[] = [];
+
+      // Laporan akun login hanya diambil berdasarkan user_id pemiliknya.
+      if (user) {
+        const { data, error } = await supabase
+          .from("pengaduan")
+          .select(
+            "id, nomor, lokasi, barang, deskripsi, status, foto_url, created_at, user_id"
+          )
+          .eq("user_id", user.id)
+          .order("created_at", { ascending: false });
+
+        if (error) {
+          console.error("Gagal mengambil daftar laporan:", error);
+        } else {
+          databaseReports = (data ?? [])
+            .filter((item) => item.status !== "Draft")
+            .map((item) => ({
+              id: item.nomor || `LAP-${item.id}`,
+              date: formatReportDate(item.created_at, locale),
+              title: {
+                id: item.barang || "Laporan kerusakan",
+                en: item.barang || "Damage report",
+              },
+              location: {
+                id: item.lokasi || "Lokasi belum diisi",
+                en: item.lokasi || "Location not entered",
+              },
+              description: {
+                id: item.deskripsi || "-",
+                en: item.deskripsi || "-",
+              },
+              status: mapDatabaseStatus(item.status),
+              image: item.foto_url || undefined,
+            }));
+        }
+      }
+
+      // Gabungkan laporan akun dan laporan anonim yang tersimpan pada browser.
+      const combinedReports = [
+        ...anonymousReports,
+        ...databaseReports,
+      ].filter((report) => !hiddenIds.includes(report.id));
+
+      const uniqueReports = Array.from(
+        new Map(combinedReports.map((report) => [report.id, report])).values()
+      );
+
+      setReports(uniqueReports);
+    } catch (error) {
+      console.error("Terjadi kesalahan saat memuat daftar laporan:", error);
       setReports([]);
+    } finally {
       setLoading(false);
-      return;
     }
+  }
 
-    const { data, error } = await supabase
-      .from("pengaduan")
-      .select(
-        "id, nomor, lokasi, barang, deskripsi, status, foto_url, created_at, user_id"
-      )
-      .eq("user_id", user.id)
-      .order("created_at", { ascending: false });
+  function hideReportFromUserList(reportId: string) {
+    setConfirmDeleteId(reportId);
+  }
 
-    if (error) {
-      console.error("Gagal mengambil daftar laporan:", error);
-      setReports([]);
-      setLoading(false);
-      return;
+  function confirmHideReportFromUserList() {
+    if (!confirmDeleteId) return;
+    const reportId = confirmDeleteId;
+    setConfirmDeleteId(null);
+
+    try {
+      const hiddenIds: string[] = JSON.parse(
+        localStorage.getItem("sisarpras-hidden-user-reports") || "[]"
+      );
+
+      if (!hiddenIds.includes(reportId)) {
+        hiddenIds.push(reportId);
+      }
+
+      localStorage.setItem(
+        "sisarpras-hidden-user-reports",
+        JSON.stringify(hiddenIds)
+      );
+
+      setReports((current) =>
+        current.filter((report) => report.id !== reportId)
+      );
+
+      setNotification({
+        message: tn("removed"),
+        type: "success",
+      });
+    } catch (error) {
+      console.error("Gagal menyembunyikan laporan:", error);
+      setNotification({
+        message: tn("removeFailed"),
+        type: "error",
+      });
     }
-
-    const mappedReports: Report[] = (data ?? []).map((item) => ({
-      id: item.nomor,
-      date: formatReportDate(item.created_at, locale),
-      title: {
-        id: item.barang,
-        en: item.barang,
-      },
-      location: {
-        id: item.lokasi,
-        en: item.lokasi,
-      },
-      description: {
-        id: item.deskripsi || "-",
-        en: item.deskripsi || "-",
-      },
-      status: mapDatabaseStatus(item.status as DatabaseStatus),
-      image: item.foto_url || undefined,
-    }));
-
-    setReports(mappedReports);
-    setLoading(false);
   }
 
   useEffect(() => {
-    loadReports();
+    if (!notification) return;
+
+    const timeoutId = window.setTimeout(() => {
+      setNotification(null);
+    }, 5000);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [notification]);
+
+  useEffect(() => {
+    void loadReports();
 
     const channel = supabase
       .channel("user-pengaduan-list")
@@ -307,13 +474,31 @@ export default function ReportsPage() {
           table: "pengaduan",
         },
         () => {
-          loadReports();
+          void loadReports();
         }
       )
       .subscribe();
 
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      void loadReports(session?.user ? { id: session.user.id } : null, true);
+    });
+
+    const refreshOnFocus = () => {
+      if (document.visibilityState === "visible") {
+        void loadReports();
+      }
+    };
+
+    window.addEventListener("focus", refreshOnFocus);
+    document.addEventListener("visibilitychange", refreshOnFocus);
+
     return () => {
+      window.removeEventListener("focus", refreshOnFocus);
+      document.removeEventListener("visibilitychange", refreshOnFocus);
       supabase.removeChannel(channel);
+      subscription.unsubscribe();
     };
   }, [locale]);
 
@@ -349,12 +534,6 @@ export default function ReportsPage() {
         (report) => report.status === "Completed"
       ).length,
     },
-    {
-      label: "Draft",
-      count: reports.filter(
-        (report) => report.status === "Draft"
-      ).length,
-    },
   ];
 
   const filteredReports = useMemo(() => {
@@ -384,6 +563,35 @@ export default function ReportsPage() {
     });
   }, [activeTab, search, language, reports]);
 
+  // Kembali ke halaman pertama saat filter atau pencarian berubah.
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeTab, search]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredReports.length / reportsPerPage)
+  );
+
+  const paginatedReports = filteredReports.slice(
+    (currentPage - 1) * reportsPerPage,
+    currentPage * reportsPerPage
+  );
+
+  const firstReportNumber =
+    filteredReports.length === 0
+      ? 0
+      : (currentPage - 1) * reportsPerPage + 1;
+
+  const lastReportNumber = Math.min(
+    currentPage * reportsPerPage,
+    filteredReports.length
+  );
+
+  useEffect(() => {
+    setCurrentPage((page) => Math.min(page, totalPages));
+  }, [totalPages]);
+
   function getTabLabel(status: ReportStatus) {
     switch (status) {
       case "All":
@@ -401,9 +609,6 @@ export default function ReportsPage() {
       case "Completed":
         return t("completed");
 
-      case "Draft":
-        return t("draft");
-
       default:
         return status;
     }
@@ -412,6 +617,143 @@ export default function ReportsPage() {
   return (
     <main className={styles.page}>
       <Navbar />
+
+      {notification && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            top: 24,
+            left: "50%",
+            transform: "translateX(-50%)",
+            zIndex: 9999,
+            width: "min(390px, calc(100vw - 28px))",
+            minHeight: 52,
+            boxSizing: "border-box",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            padding: "12px 16px",
+            borderRadius: 14,
+            background: notification.type === "success" ? "#dcfce7" : "#fee2e2",
+            border: `1px solid ${
+              notification.type === "success" ? "#86efac" : "#fca5a5"
+            }`,
+            color: notification.type === "success" ? "#166534" : "#991b1b",
+            boxShadow: "0 12px 32px rgba(15, 23, 42, 0.14)",
+            fontSize: 14,
+            lineHeight: 1.45,
+            fontWeight: 600,
+          }}
+        >
+          <span>{notification.message}</span>
+          <button
+            type="button"
+            aria-label={tn("close")}
+            onClick={() => setNotification(null)}
+            style={{
+              border: 0,
+              background: "transparent",
+              color: "inherit",
+              fontSize: 20,
+              lineHeight: 1,
+              fontWeight: 700,
+              cursor: "pointer",
+              padding: "0 2px",
+              flexShrink: 0,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {confirmDeleteId && (
+        <div
+          role="presentation"
+          onClick={() => setConfirmDeleteId(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 10000,
+            background: "rgba(15, 23, 42, 0.36)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-report-title"
+            aria-describedby="delete-report-description"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(420px, 100%)",
+              boxSizing: "border-box",
+              padding: "22px 24px",
+              borderRadius: 16,
+              background: "#ffffff",
+              border: "1px solid #fecaca",
+              boxShadow: "0 18px 48px rgba(15, 23, 42, 0.22)",
+              color: "#1e293b",
+            }}
+          >
+            <h2
+              id="delete-report-title"
+              style={{ margin: "0 0 10px", fontSize: 18, fontWeight: 700 }}
+            >
+              {t("removeFromList")}?
+            </h2>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+                marginTop: 22,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setConfirmDeleteId(null)}
+                style={{
+                  height: 36,
+                  padding: "0 15px",
+                  border: "1px solid #dbe2ee",
+                  borderRadius: 8,
+                  background: "#f8fafc",
+                  color: "#334155",
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                {tn("cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={confirmHideReportFromUserList}
+                style={{
+                  height: 36,
+                  padding: "0 15px",
+                  border: "1px solid #fca5a5",
+                  borderRadius: 8,
+                  background: "#fff1f2",
+                  color: "#b42318",
+                  fontSize: 13,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                {t("removeFromList")}
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       <div className={styles.container}>
 
@@ -499,16 +841,17 @@ export default function ReportsPage() {
               <div className={styles.emptyIcon}>
                 <ClockIcon />
               </div>
-              <h3>Memuat laporan...</h3>
-              <p>Data laporan sedang diambil dari sistem.</p>
+              <h3>{tn("loadingTitle")}</h3>
+              <p>{tn("loadingDescription")}</p>
             </div>
           ) : filteredReports.length > 0 ? (
-            filteredReports.map((report) => (
+            paginatedReports.map((report) => (
               <ReportCard
-                key={report.id}
+                key={`${report.id}-${report.date}-${report.status}`}
                 report={report}
                 locale={locale}
                 language={language}
+                onHide={hideReportFromUserList}
               />
             ))
           ) : (
@@ -532,25 +875,54 @@ export default function ReportsPage() {
           <div className={styles.bottomArea}>
             <p>
               {t("showing")}{" "}
-              {filteredReports.length}{" "}
+              {firstReportNumber}-{lastReportNumber}{" "}
               {t("from")}{" "}
-              {reports.length}{" "}
+              {filteredReports.length}{" "}
               {t("reports")}
             </p>
 
             <div className={styles.pagination}>
-              <button type="button" disabled>
+              <button
+                type="button"
+                disabled={currentPage === 1}
+                onClick={() =>
+                  setCurrentPage((page) => Math.max(1, page - 1))
+                }
+              >
                 {t("previous")}
               </button>
 
+              {Array.from({ length: totalPages }, (_, index) => {
+                const pageNumber = index + 1;
+
+                return (
+                  <button
+                    key={pageNumber}
+                    type="button"
+                    className={
+                      currentPage === pageNumber
+                        ? styles.currentPage
+                        : undefined
+                    }
+                    aria-current={
+                      currentPage === pageNumber ? "page" : undefined
+                    }
+                    onClick={() => setCurrentPage(pageNumber)}
+                  >
+                    {pageNumber}
+                  </button>
+                );
+              })}
+
               <button
                 type="button"
-                className={styles.currentPage}
+                disabled={currentPage === totalPages}
+                onClick={() =>
+                  setCurrentPage((page) =>
+                    Math.min(totalPages, page + 1)
+                  )
+                }
               >
-                1
-              </button>
-
-              <button type="button" disabled>
                 {t("next")}
               </button>
             </div>
@@ -571,22 +943,19 @@ function ReportCard({
   report,
   locale,
   language,
+  onHide,
 }: {
   report: Report;
   locale: string;
   language: Language;
+  onHide: (reportId: string) => void;
 }) {
   const t = useTranslations("Reports");
-
-  const isDraft =
-    report.status === "Draft";
 
   const isComplete =
     report.status === "Completed";
 
-  const detailUrl = isDraft
-    ? `/${locale}/lapor`
-    : `/${locale}/laporan/${report.id}`;
+  const detailUrl = `/${locale}/laporan/${encodeURIComponent(report.id)}`;
 
   function getStatusLabel(status: ReportStatus) {
     switch (status) {
@@ -602,20 +971,13 @@ function ReportCard({
       case "Completed":
         return t("completed");
 
-      case "Draft":
-        return t("draft");
-
       default:
         return status;
     }
   }
 
   return (
-    <article
-      className={`${styles.reportCard} ${
-        isDraft ? styles.draftCard : ""
-      }`}
-    >
+    <article className={styles.reportCard}>
 
       {/* =========================
           CARD TOP
@@ -623,11 +985,7 @@ function ReportCard({
 
       <div className={styles.cardTop}>
         <div className={styles.reportMeta}>
-          <span
-            className={`${styles.reportId} ${
-              isDraft ? styles.draftId : ""
-            }`}
-          >
+          <span className={styles.reportId}>
             {report.id}
           </span>
 
@@ -636,12 +994,6 @@ function ReportCard({
           <span>{report.date}</span>
         </div>
 
-        {isDraft && (
-          <span className={styles.draftBadge}>
-            <DraftIcon />
-            {t("draft")}
-          </span>
-        )}
       </div>
 
       {/* =========================
@@ -694,58 +1046,41 @@ function ReportCard({
 
           <span
             className={`${styles.statusIcon} ${
-              isComplete
-                ? styles.completeStatus
-                : isDraft
-                ? styles.draftStatus
-                : ""
+              isComplete ? styles.completeStatus : ""
             }`}
           >
-            {isDraft ? (
-              <DraftIcon />
-            ) : isComplete ? (
-              <CheckIcon />
-            ) : (
-              <ClockIcon />
-            )}
+            {isComplete ? <CheckIcon /> : <ClockIcon />}
           </span>
 
           <span className={styles.progressLabel}>
-            {isDraft
-              ? t("status")
-              : t("currentProgress")}
+            {t("currentProgress")}
           </span>
 
-          <strong
-            className={
-              isDraft
-                ? styles.draftText
-                : ""
-            }
-          >
-            {isDraft
-              ? t("notSent")
-              : getStatusLabel(
-                  report.status
-                )}
+          <strong>
+            {getStatusLabel(report.status)}
           </strong>
 
         </div>
 
-        <Link
-          href={detailUrl}
-          className={`${styles.detailButton} ${
-            isDraft
-              ? styles.continueButton
-              : ""
-          }`}
-        >
-          {isDraft
-            ? t("viewDraft")
-            : t("viewDetail")}
+        <div className={styles.cardActions}>
+          <Link
+            href={detailUrl}
+            className={styles.detailButton}
+          >
+            {t("viewDetail")}
+            <ArrowRightIcon />
+          </Link>
 
-          <ArrowRightIcon />
-        </Link>
+          {isComplete && (
+            <button
+              type="button"
+              onClick={() => onHide(report.id)}
+              className={styles.removeButton}
+            >
+              {t("removeFromList")}
+            </button>
+          )}
+        </div>
       </div>
 
     </article>

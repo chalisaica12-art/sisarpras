@@ -1040,3 +1040,162 @@
     max-height: calc(100vh - 20px);
   }
 }
+
+
+/* =========================================================
+   NOTIFIKASI SERAGAM
+========================================================= */
+
+.notification {
+  position: fixed;
+  top: 22px;
+  right: 24px;
+  z-index: 1200;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  width: fit-content;
+  min-width: 300px;
+  max-width: min(480px, calc(100vw - 32px));
+  box-sizing: border-box;
+  padding: 16px 22px;
+  color: #166534;
+  background: #dcfce7;
+  border: 1px solid #86efac;
+  border-radius: 18px;
+  box-shadow: 0 10px 25px rgba(22, 101, 52, 0.12);
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.4;
+  animation: notificationIn 180ms ease-out;
+}
+
+/* BERHASIL: hijau */
+.notification_success {
+  color: #166534;
+  background: #dcfce7;
+  border-color: #86efac;
+}
+
+/* GAGAL / ERROR: merah muda (sama seperti Data Barang) */
+.notification_error {
+  color: #991b1b;
+  background: #fee2e2;
+  border-color: #fca5a5;
+  box-shadow: 0 10px 25px rgba(153, 27, 27, 0.12);
+}
+
+/* INFO: biru */
+.notification_info {
+  color: #1e40af;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  box-shadow: 0 10px 25px rgba(30, 64, 175, 0.12);
+}
+
+.notificationMessage {
+  flex: 1;
+}
+
+.notification button {
+  flex: 0 0 auto;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.9;
+}
+
+.notification button:hover {
+  opacity: 1;
+}
+
+@keyframes notificationIn {
+  from { opacity: 0; transform: translateY(-7px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* =========================================================
+   KONFIRMASI HAPUS
+========================================================= */
+
+.confirmOverlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(18, 30, 50, 0.38);
+}
+
+.confirmDialog {
+  width: min(420px, 100%);
+  padding: 26px;
+  background: #ffffff;
+  border: 1px solid #e5eaf1;
+  border-radius: 15px;
+  box-shadow: 0 20px 60px rgba(20, 35, 60, 0.2);
+  text-align: center;
+}
+
+.confirmIcon {
+  width: 46px;
+  height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0 auto 13px;
+  color: #c16c6c;
+  background: #fff1f1;
+  border-radius: 12px;
+}
+
+.confirmDialog h2 {
+  margin: 0;
+  color: #243b68;
+  font-size: 17px;
+}
+
+.confirmDialog p {
+  margin: 10px 0 22px;
+  color: #718098;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.confirmDialog p strong {
+  color: #344967;
+}
+
+.confirmActions {
+  display: flex;
+  justify-content: center;
+  gap: 9px;
+}
+
+.confirmActions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.confirmDeleteButton {
+  height: 36px;
+  padding: 0 17px;
+  color: #ffffff;
+  background: #dc171f;
+  border: 1px solid #dc171f;
+  border-radius: 7px;
+  font-family: inherit;
+  font-size: 9px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.confirmDeleteButton:hover:not(:disabled) {
+  background: #c9141c;
+}

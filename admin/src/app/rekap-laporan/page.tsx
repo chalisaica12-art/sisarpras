@@ -1,6 +1,9 @@
+
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
+import * as XLSX from "xlsx";
+import { supabase } from "@/lib/supabase";
 import styles from "./page.module.css";
 
 /* =========================================================
@@ -11,13 +14,32 @@ type SortField =
   | "bulan"
   | "total"
   | "pending"
+  | "diverifikasi"
   | "diproses"
   | "selesai";
 
 type SortDirection = "asc" | "desc";
 
-type MonthlyReport = {
+type ReportRecord = {
+  id: string | number;
+  status: string | null;
+  created_at: string;
+};
+
+type ArchiveRecord = {
   id: number;
+  bulan_mulai: string;
+  tahun: number;
+  bulan: number;
+  total_laporan: number;
+  pending: number;
+  diverifikasi: number;
+  diproses: number;
+  selesai: number;
+};
+
+type MonthlyReport = {
+  id: string;
   bulan: string;
   bulanNumber: number;
   tahun: number;
@@ -26,146 +48,128 @@ type MonthlyReport = {
   diverifikasi: number;
   diproses: number;
   selesai: number;
+  archived: boolean;
 };
 
 /* =========================================================
-   DATA DUMMY
+   CONSTANT
 ========================================================= */
 
-const initialData: MonthlyReport[] = [
-  {
-    id: 1,
-    bulan: "Januari",
-    bulanNumber: 1,
-    tahun: 2026,
-    total: 6,
-    pending: 1,
-    diverifikasi: 1,
-    diproses: 1,
-    selesai: 3,
-  },
-  {
-    id: 2,
-    bulan: "Februari",
-    bulanNumber: 2,
-    tahun: 2026,
-    total: 10,
-    pending: 2,
-    diverifikasi: 1,
-    diproses: 2,
-    selesai: 5,
-  },
-  {
-    id: 3,
-    bulan: "Maret",
-    bulanNumber: 3,
-    tahun: 2026,
-    total: 5,
-    pending: 1,
-    diverifikasi: 1,
-    diproses: 1,
-    selesai: 2,
-  },
-  {
-    id: 4,
-    bulan: "April",
-    bulanNumber: 4,
-    tahun: 2026,
-    total: 13,
-    pending: 2,
-    diverifikasi: 2,
-    diproses: 3,
-    selesai: 6,
-  },
-  {
-    id: 5,
-    bulan: "Mei",
-    bulanNumber: 5,
-    tahun: 2026,
-    total: 11,
-    pending: 1,
-    diverifikasi: 2,
-    diproses: 3,
-    selesai: 5,
-  },
-  {
-    id: 6,
-    bulan: "Juni",
-    bulanNumber: 6,
-    tahun: 2026,
-    total: 16,
-    pending: 2,
-    diverifikasi: 2,
-    diproses: 4,
-    selesai: 8,
-  },
-  {
-    id: 7,
-    bulan: "Juli",
-    bulanNumber: 7,
-    tahun: 2026,
-    total: 12,
-    pending: 1,
-    diverifikasi: 2,
-    diproses: 3,
-    selesai: 6,
-  },
-  {
-    id: 8,
-    bulan: "Agustus",
-    bulanNumber: 8,
-    tahun: 2026,
-    total: 14,
-    pending: 2,
-    diverifikasi: 2,
-    diproses: 4,
-    selesai: 6,
-  },
-  {
-    id: 9,
-    bulan: "September",
-    bulanNumber: 9,
-    tahun: 2026,
-    total: 9,
-    pending: 1,
-    diverifikasi: 1,
-    diproses: 3,
-    selesai: 4,
-  },
-  {
-    id: 10,
-    bulan: "Oktober",
-    bulanNumber: 10,
-    tahun: 2026,
-    total: 0,
-    pending: 0,
-    diverifikasi: 0,
-    diproses: 0,
-    selesai: 0,
-  },
-  {
-    id: 11,
-    bulan: "November",
-    bulanNumber: 11,
-    tahun: 2026,
-    total: 0,
-    pending: 0,
-    diverifikasi: 0,
-    diproses: 0,
-    selesai: 0,
-  },
-  {
-    id: 12,
-    bulan: "Desember",
-    bulanNumber: 12,
-    tahun: 2026,
-    total: 0,
-    pending: 0,
-    diverifikasi: 0,
-    diproses: 0,
-    selesai: 0,
-  },
+const MONTHS = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
 ];
+
+const START_YEAR = 2026;
+
+/* =========================================================
+   STATUS
+========================================================= */
+
+function normalizeStatus(status: string | null) {
+  return String(status || "")
+    .toLowerCase()
+    .trim()
+    .replace(/[_-]/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+function getStatusCategory(
+  status: string | null
+): "pending" | "diverifikasi" | "diproses" | "selesai" | null {
+  const value = normalizeStatus(status);
+
+  if (
+    [
+      "pending",
+      "menunggu",
+      "menunggu verifikasi",
+      "menunggu konfirmasi",
+      "baru",
+      "diajukan",
+      "draft",
+    ].includes(value)
+  ) {
+    return "pending";
+  }
+
+  if (
+    [
+      "diverifikasi",
+      "verified",
+      "verifikasi",
+      "disetujui",
+      "diterima",
+    ].includes(value)
+  ) {
+    return "diverifikasi";
+  }
+
+  if (
+    [
+      "diproses",
+      "sedang diproses",
+      "processing",
+      "in progress",
+      "dalam penanganan",
+      "dalam proses",
+    ].includes(value)
+  ) {
+    return "diproses";
+  }
+
+  if (
+    [
+      "selesai",
+      "completed",
+      "complete",
+      "resolved",
+      "ditangani",
+    ].includes(value)
+  ) {
+    return "selesai";
+  }
+
+  return null;
+}
+
+/* =========================================================
+   TANGGAL
+========================================================= */
+
+function getDateParts(value: string) {
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return null;
+
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "numeric",
+  }).formatToParts(date);
+
+  const year = Number(
+    parts.find((part) => part.type === "year")?.value
+  );
+
+  const month = Number(
+    parts.find((part) => part.type === "month")?.value
+  );
+
+  if (!year || !month) return null;
+
+  return { year, month };
+}
 
 /* =========================================================
    ICON
@@ -175,7 +179,7 @@ function Icon({
   children,
   size = 18,
 }: {
-  children: React.ReactNode;
+  children: ReactNode;
   size?: number;
 }) {
   return (
@@ -222,30 +226,35 @@ function ChevronDownIcon() {
   );
 }
 
+function DownloadIcon() {
+  return (
+    <Icon size={18}>
+      <path d="M12 3v12" />
+      <path d="m7 10 5 5 5-5" />
+      <path d="M5 21h14" />
+    </Icon>
+  );
+}
+
 /* =========================================================
    PAGE
 ========================================================= */
 
 export default function RekapLaporanBulananPage() {
-  const [data] =
-    useState<MonthlyReport[]>(initialData);
+  const currentYear = new Date().getFullYear();
 
-  /* =======================================================
-     FILTER
-  ======================================================= */
+  const [reports, setReports] = useState<ReportRecord[]>([]);
+  const [archives, setArchives] = useState<ArchiveRecord[]>([]);
 
-  const [selectedYear, setSelectedYear] =
-    useState("2026");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
-  const [selectedMonth, setSelectedMonth] =
-    useState("Semua");
+  const [selectedYear, setSelectedYear] = useState(
+    String(currentYear)
+  );
 
-  const [search, setSearch] =
-    useState("");
-
-  /* =======================================================
-     SORTING
-  ======================================================= */
+  const [selectedMonth, setSelectedMonth] = useState("Semua");
+  const [search, setSearch] = useState("");
 
   const [sortField, setSortField] =
     useState<SortField>("bulan");
@@ -253,73 +262,232 @@ export default function RekapLaporanBulananPage() {
   const [sortDirection, setSortDirection] =
     useState<SortDirection>("asc");
 
+  const [entriesPerPage, setEntriesPerPage] = useState(10);
+  const [currentPage, setCurrentPage] = useState(1);
+
   /* =======================================================
-     PAGINATION
+     FETCH DATA SUPABASE
   ======================================================= */
 
-  const [entriesPerPage, setEntriesPerPage] =
-    useState(10);
+  async function fetchReports() {
+    setLoading(true);
+    setError("");
 
-  const [currentPage, setCurrentPage] =
-    useState(1);
+    try {
+      const [
+        { data: reportData, error: reportError },
+        { data: archiveData, error: archiveError },
+      ] = await Promise.all([
+        supabase
+          .from("pengaduan")
+          .select("id, status, created_at")
+          .order("created_at", { ascending: false }),
+
+        supabase
+          .from("arsip_rekap_bulanan")
+          .select(
+            "id, bulan_mulai, tahun, bulan, total_laporan, pending, diverifikasi, diproses, selesai"
+          )
+          .order("bulan_mulai", { ascending: false }),
+      ]);
+
+      if (reportError) throw reportError;
+      if (archiveError) throw archiveError;
+
+      setReports((reportData || []) as ReportRecord[]);
+      setArchives((archiveData || []) as ArchiveRecord[]);
+    } catch (err: unknown) {
+      console.error("Gagal mengambil data rekap:", err);
+
+      const errorData = err as {
+        message?: string;
+        details?: string;
+        hint?: string;
+        code?: string;
+      };
+
+      const message = [
+        errorData.message,
+        errorData.details,
+        errorData.hint,
+        errorData.code ? `Kode: ${errorData.code}` : "",
+      ]
+        .filter(Boolean)
+        .join(" — ");
+
+      setError(message || "Gagal mengambil data rekap.");
+
+      setReports([]);
+      setArchives([]);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    fetchReports();
+  }, []);
 
   /* =======================================================
-     FILTER + SORT DATA
+     YEAR OPTIONS
+  ======================================================= */
+
+  const yearOptions = useMemo(() => {
+    const lastYear = Math.max(currentYear, START_YEAR);
+    const years: number[] = [];
+
+    for (let year = lastYear; year >= START_YEAR; year--) {
+      years.push(year);
+    }
+
+    return years;
+  }, [currentYear]);
+
+  /* =======================================================
+     MONTHLY AGGREGATION
+  ======================================================= */
+
+  const monthlyData = useMemo(() => {
+    const grouped = new Map<string, MonthlyReport>();
+
+    // Menghitung laporan aktif.
+
+    reports.forEach((report) => {
+      if (!report.created_at) return;
+
+      const date = getDateParts(report.created_at);
+      if (!date) return;
+
+      const { year, month } = date;
+      const key = `${year}-${month}`;
+
+      if (!grouped.has(key)) {
+        grouped.set(key, {
+          id: key,
+          bulan: MONTHS[month - 1],
+          bulanNumber: month,
+          tahun: year,
+          total: 0,
+          pending: 0,
+          diverifikasi: 0,
+          diproses: 0,
+          selesai: 0,
+          archived: false,
+        });
+      }
+
+      const item = grouped.get(key)!;
+
+      item.total += 1;
+
+      const category = getStatusCategory(report.status);
+
+      if (category) {
+        item[category] += 1;
+      }
+    });
+
+    // Data arsip menjadi sumber utama bulan yang sudah diarsipkan.
+
+    archives.forEach((archive) => {
+      const key = `${archive.tahun}-${archive.bulan}`;
+
+      grouped.set(key, {
+        id: key,
+        bulan: MONTHS[archive.bulan - 1],
+        bulanNumber: archive.bulan,
+        tahun: archive.tahun,
+        total: archive.total_laporan,
+        pending: archive.pending,
+        diverifikasi: archive.diverifikasi,
+        diproses: archive.diproses,
+        selesai: archive.selesai,
+        archived: true,
+      });
+    });
+
+    // Jika tahun dipilih, tampilkan seluruh 12 bulan.
+
+    if (selectedYear !== "Semua") {
+      const year = Number(selectedYear);
+
+      return MONTHS.map((month, index) => {
+        const key = `${year}-${index + 1}`;
+
+        return (
+          grouped.get(key) || {
+            id: key,
+            bulan: month,
+            bulanNumber: index + 1,
+            tahun: year,
+            total: 0,
+            pending: 0,
+            diverifikasi: 0,
+            diproses: 0,
+            selesai: 0,
+            archived: false,
+          }
+        );
+      });
+    }
+
+    return Array.from(grouped.values()).sort(
+      (a, b) =>
+        b.tahun - a.tahun ||
+        a.bulanNumber - b.bulanNumber
+    );
+  }, [reports, archives, selectedYear]);
+
+  /* =======================================================
+     FILTER + SORT
   ======================================================= */
 
   const filteredData = useMemo(() => {
-    const keyword =
-      search.trim().toLowerCase();
+    const keyword = search.trim().toLowerCase();
 
-    const result = data.filter((item) => {
-      const matchesYear =
-        selectedYear === "Semua" ||
-        item.tahun.toString() === selectedYear;
-
+    const result = monthlyData.filter((item) => {
       const matchesMonth =
         selectedMonth === "Semua" ||
         item.bulan === selectedMonth;
 
       const matchesSearch =
         !keyword ||
-        item.bulan
-          .toLowerCase()
-          .includes(keyword);
+        item.bulan.toLowerCase().includes(keyword) ||
+        String(item.tahun).includes(keyword);
 
-      return (
-        matchesYear &&
-        matchesMonth &&
-        matchesSearch
-      );
+      return matchesMonth && matchesSearch;
     });
 
     result.sort((a, b) => {
       let comparison = 0;
 
-      if (sortField === "bulan") {
-        comparison =
-          a.bulanNumber -
-          b.bulanNumber;
-      }
+      switch (sortField) {
+        case "bulan":
+          comparison =
+            a.tahun !== b.tahun
+              ? a.tahun - b.tahun
+              : a.bulanNumber - b.bulanNumber;
+          break;
 
-      if (sortField === "total") {
-        comparison =
-          a.total - b.total;
-      }
+        case "total":
+          comparison = a.total - b.total;
+          break;
 
-      if (sortField === "pending") {
-        comparison =
-          a.pending - b.pending;
-      }
+        case "pending":
+          comparison = a.pending - b.pending;
+          break;
 
-      if (sortField === "diproses") {
-        comparison =
-          a.diproses - b.diproses;
-      }
+        case "diverifikasi":
+          comparison = a.diverifikasi - b.diverifikasi;
+          break;
 
-      if (sortField === "selesai") {
-        comparison =
-          a.selesai - b.selesai;
+        case "diproses":
+          comparison = a.diproses - b.diproses;
+          break;
+
+        case "selesai":
+          comparison = a.selesai - b.selesai;
+          break;
       }
 
       return sortDirection === "asc"
@@ -329,8 +497,7 @@ export default function RekapLaporanBulananPage() {
 
     return result;
   }, [
-    data,
-    selectedYear,
+    monthlyData,
     selectedMonth,
     search,
     sortField,
@@ -338,53 +505,11 @@ export default function RekapLaporanBulananPage() {
   ]);
 
   /* =======================================================
-     PAGINATION
-  ======================================================= */
-
-  const totalPages = Math.max(
-    1,
-    Math.ceil(
-      filteredData.length /
-        entriesPerPage
-    )
-  );
-
-  const safeCurrentPage = Math.min(
-    currentPage,
-    totalPages
-  );
-
-  const startIndex =
-    (safeCurrentPage - 1) *
-    entriesPerPage;
-
-  const paginatedData =
-    filteredData.slice(
-      startIndex,
-      startIndex + entriesPerPage
-    );
-
-  /* =======================================================
      SUMMARY
   ======================================================= */
 
   const summaryData = useMemo(() => {
-    const result = data.filter((item) => {
-      const matchesYear =
-        selectedYear === "Semua" ||
-        item.tahun.toString() === selectedYear;
-
-      const matchesMonth =
-        selectedMonth === "Semua" ||
-        item.bulan === selectedMonth;
-
-      return (
-        matchesYear &&
-        matchesMonth
-      );
-    });
-
-    return result.reduce(
+    return filteredData.reduce(
       (acc, item) => {
         acc.total += item.total;
         acc.pending += item.pending;
@@ -400,25 +525,34 @@ export default function RekapLaporanBulananPage() {
         selesai: 0,
       }
     );
-  }, [
-    data,
-    selectedYear,
-    selectedMonth,
-  ]);
+  }, [filteredData]);
+
+  /* =======================================================
+     PAGINATION
+  ======================================================= */
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredData.length / entriesPerPage)
+  );
+
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+
+  const startIndex = (safeCurrentPage - 1) * entriesPerPage;
+
+  const paginatedData = filteredData.slice(
+    startIndex,
+    startIndex + entriesPerPage
+  );
 
   /* =======================================================
      SORT HANDLER
   ======================================================= */
 
-  function handleSort(
-    field: SortField
-  ) {
+  function handleSort(field: SortField) {
     if (sortField === field) {
-      setSortDirection(
-        (previous) =>
-          previous === "asc"
-            ? "desc"
-            : "asc"
+      setSortDirection((previous) =>
+        previous === "asc" ? "desc" : "asc"
       );
     } else {
       setSortField(field);
@@ -429,129 +563,148 @@ export default function RekapLaporanBulananPage() {
   }
 
   /* =======================================================
+     EXPORT EXCEL
+  ======================================================= */
+
+  function handleExport() {
+    if (filteredData.length === 0) {
+      alert("Tidak ada data untuk diekspor.");
+      return;
+    }
+
+    const exportData = filteredData.map((item, index) => ({
+      No: index + 1,
+      Bulan: item.bulan,
+      Tahun: item.tahun,
+      "Total Laporan": item.total,
+      Pending: item.pending,
+      Diverifikasi: item.diverifikasi,
+      Diproses: item.diproses,
+      Selesai: item.selesai,
+      Keterangan: item.archived ? "Arsip" : "Data aktif",
+    }));
+
+    const worksheet = XLSX.utils.json_to_sheet(exportData);
+
+    worksheet["!cols"] = [
+      { wch: 7 },
+      { wch: 16 },
+      { wch: 10 },
+      { wch: 17 },
+      { wch: 12 },
+      { wch: 16 },
+      { wch: 12 },
+      { wch: 12 },
+      { wch: 15 },
+    ];
+
+    const workbook = XLSX.utils.book_new();
+
+    XLSX.utils.book_append_sheet(
+      workbook,
+      worksheet,
+      "Rekap Bulanan"
+    );
+
+    const filename =
+      selectedYear === "Semua"
+        ? "Rekap-Laporan-SISARPRAS.xlsx"
+        : `Rekap-Laporan-SISARPRAS-${selectedYear}.xlsx`;
+
+    XLSX.writeFile(workbook, filename);
+  }
+
+  /* =======================================================
+     RESET
+  ======================================================= */
+
+  function handleReset() {
+    setSelectedYear(String(currentYear));
+    setSelectedMonth("Semua");
+    setSearch("");
+    setSortField("bulan");
+    setSortDirection("asc");
+    setCurrentPage(1);
+  }
+
+  /* =======================================================
      RENDER
   ======================================================= */
 
   return (
     <main className={styles.page}>
-      {/* =================================================
-          HEADER
-      ================================================= */}
+      {/* HEADER */}
 
       <section className={styles.header}>
         <div>
-          <h1>
-            Rekap Laporan Bulanan
-          </h1>
+          <h1>Rekap Laporan Bulanan</h1>
 
           <p>
-            Rekapitulasi jumlah laporan
-            kerusakan berdasarkan periode
+            Rekapitulasi jumlah laporan kerusakan
+            berdasarkan periode
           </p>
         </div>
       </section>
 
       <div className={styles.container}>
-        {/* =================================================
-            FILTER
-        ================================================= */}
+        {/* FILTER */}
 
-        <section
-          className={styles.filterCard}
-        >
-          <div
-            className={styles.filterTitle}
-          >
-            <div
-              className={styles.filterIcon}
-            >
+        <section className={styles.filterCard}>
+          <div className={styles.filterTitle}>
+            <div className={styles.filterIcon}>
               <FilterIcon />
             </div>
 
             <div>
-              <h2>
-                Filter Rekap
-              </h2>
+              <h2>Filter Rekap</h2>
 
               <p>
-                Pilih tahun dan bulan
-                yang ingin ditampilkan.
+                Pilih tahun dan bulan yang ingin
+                ditampilkan.
               </p>
             </div>
           </div>
 
-          <div
-            className={styles.filterControls}
-          >
-            {/* TAHUN */}
-
+          <div className={styles.filterControls}>
             <div className={styles.field}>
               <label>Tahun</label>
 
-              <div
-                className={styles.selectWrap}
-              >
+              <div className={styles.selectWrap}>
                 <select
                   value={selectedYear}
                   onChange={(event) => {
-                    setSelectedYear(
-                      event.target.value
-                    );
+                    setSelectedYear(event.target.value);
                     setCurrentPage(1);
                   }}
                 >
-                  <option value="Semua">
-                    Semua Tahun
-                  </option>
+                  <option value="Semua">Semua Tahun</option>
 
-                  <option value="2026">
-                    2026
-                  </option>
+                  {yearOptions.map((year) => (
+                    <option key={year} value={String(year)}>
+                      {year}
+                    </option>
+                  ))}
                 </select>
 
                 <ChevronDownIcon />
               </div>
             </div>
 
-            {/* BULAN */}
-
             <div className={styles.field}>
               <label>Bulan</label>
 
-              <div
-                className={styles.selectWrap}
-              >
+              <div className={styles.selectWrap}>
                 <select
                   value={selectedMonth}
                   onChange={(event) => {
-                    setSelectedMonth(
-                      event.target.value
-                    );
+                    setSelectedMonth(event.target.value);
                     setCurrentPage(1);
                   }}
                 >
-                  <option value="Semua">
-                    Semua Bulan
-                  </option>
+                  <option value="Semua">Semua Bulan</option>
 
-                  {[
-                    "Januari",
-                    "Februari",
-                    "Maret",
-                    "April",
-                    "Mei",
-                    "Juni",
-                    "Juli",
-                    "Agustus",
-                    "September",
-                    "Oktober",
-                    "November",
-                    "Desember",
-                  ].map((month) => (
-                    <option
-                      key={month}
-                      value={month}
-                    >
+                  {MONTHS.map((month) => (
+                    <option key={month} value={month}>
                       {month}
                     </option>
                   ))}
@@ -561,147 +714,141 @@ export default function RekapLaporanBulananPage() {
               </div>
             </div>
 
-            {/* RESET */}
-
             <button
               type="button"
               className={styles.resetButton}
-              onClick={() => {
-                setSelectedYear("2026");
-                setSelectedMonth("Semua");
-                setSearch("");
-                setSortField("bulan");
-                setSortDirection("asc");
-                setCurrentPage(1);
-              }}
+              onClick={handleReset}
             >
               Reset
             </button>
           </div>
         </section>
 
-        {/* =================================================
-            SUMMARY
-        ================================================= */}
+        {/* INFORMASI ARSIP */}
 
-        <section
-          className={styles.summaryGrid}
-        >
-          <div
-            className={styles.summaryCard}
-          >
-            <span
-              className={
-                styles.summaryLabel
-              }
-            >
+        <div className={styles.archiveNotice}>
+          <span className={styles.archiveNoticeIcon}>
+            <span>i</span>
+          </span>
+
+          <p>
+            Data rekap yang berusia lebih dari 5 tahun
+            akan dihapus secara otomatis.
+          </p>
+        </div>
+
+        {/* SUMMARY */}
+
+        <section className={styles.summaryGrid}>
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>
               Total Laporan
             </span>
 
             <strong>
-              {summaryData.total}
+              {loading ? "..." : summaryData.total}
             </strong>
 
-            <small>
-              Laporan masuk
-            </small>
+            <small>Laporan masuk</small>
           </div>
 
-          <div
-            className={styles.summaryCard}
-          >
-            <span
-              className={
-                styles.summaryLabel
-              }
-            >
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>
               Pending
             </span>
 
             <strong>
-              {summaryData.pending}
+              {loading ? "..." : summaryData.pending}
             </strong>
 
-            <small>
-              Menunggu tindakan
-            </small>
+            <small>Menunggu tindakan</small>
           </div>
 
-          <div
-            className={styles.summaryCard}
-          >
-            <span
-              className={
-                styles.summaryLabel
-              }
-            >
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>
               Sedang Diproses
             </span>
 
             <strong>
-              {summaryData.diproses}
+              {loading ? "..." : summaryData.diproses}
             </strong>
 
-            <small>
-              Dalam penanganan
-            </small>
+            <small>Dalam penanganan</small>
           </div>
 
-          <div
-            className={styles.summaryCard}
-          >
-            <span
-              className={
-                styles.summaryLabel
-              }
-            >
+          <div className={styles.summaryCard}>
+            <span className={styles.summaryLabel}>
               Selesai
             </span>
 
             <strong>
-              {summaryData.selesai}
+              {loading ? "..." : summaryData.selesai}
             </strong>
 
-            <small>
-              Penanganan selesai
-            </small>
+            <small>Penanganan selesai</small>
           </div>
         </section>
 
-        {/* =================================================
-            TABLE
-        ================================================= */}
+        {/* TABLE CARD */}
 
-        <section
-          className={styles.tableCard}
-        >
-          <div
-            className={styles.tableHeader}
-          >
+        <section className={styles.tableCard}>
+          <div className={styles.tableHeader}>
             <div>
-              <h2>
-                Rekapitulasi Laporan
-              </h2>
+              <h2>Rekapitulasi Laporan</h2>
 
               <p>
-                Data jumlah laporan
-                berdasarkan bulan.
+                Data jumlah laporan berdasarkan bulan.
               </p>
+            </div>
+
+            {/* EXPORT EXCEL */}
+
+            <div className={styles.headerActions}>
+              <button
+                type="button"
+                className={styles.exportButton}
+                onClick={handleExport}
+                disabled={loading || !!error}
+              >
+                <DownloadIcon />
+                <span>Export</span>
+              </button>
             </div>
           </div>
 
-          {/* =================================================
-              TABLE TOOLS
-          ================================================= */}
+          {/* ERROR */}
 
-          <div
-            className={styles.tableTools}
-          >
-            {/* SEARCHING */}
-
+          {error && (
             <div
-              className={styles.searchBox}
+              style={{
+                padding: "18px 20px",
+                color: "#b42318",
+                background: "#fff1f0",
+                fontSize: "12px",
+              }}
             >
+              <strong>Gagal memuat data:</strong> {error}
+
+              <br />
+
+              <button
+                type="button"
+                onClick={fetchReports}
+                style={{
+                  marginTop: "10px",
+                  padding: "7px 12px",
+                  cursor: "pointer",
+                }}
+              >
+                Coba lagi
+              </button>
+            </div>
+          )}
+
+          {/* TABLE TOOLS */}
+
+          <div className={styles.tableTools}>
+            <div className={styles.searchBox}>
               <SearchIcon />
 
               <input
@@ -709,268 +856,181 @@ export default function RekapLaporanBulananPage() {
                 placeholder="Cari bulan..."
                 value={search}
                 onChange={(event) => {
-                  setSearch(
-                    event.target.value
-                  );
+                  setSearch(event.target.value);
                   setCurrentPage(1);
                 }}
               />
             </div>
 
-            {/* SORTING */}
+            <div className={styles.sortArea}>
+              <label>Urutkan</label>
 
-            <div
-              className={styles.sortArea}
-            >
-              <label>
-                Urutkan
-              </label>
-
-              <div
-                className={styles.sortSelect}
-              >
+              <div className={styles.sortSelect}>
                 <select
                   value={sortField}
                   onChange={(event) => {
                     setSortField(
-                      event.target
-                        .value as SortField
+                      event.target.value as SortField
                     );
                     setCurrentPage(1);
                   }}
                 >
-                  <option value="bulan">
-                    Bulan
-                  </option>
-
-                  <option value="total">
-                    Total Laporan
-                  </option>
-
-                  <option value="pending">
-                    Pending
-                  </option>
-
-                  <option value="diproses">
-                    Diproses
-                  </option>
-
-                  <option value="selesai">
-                    Selesai
-                  </option>
+                  <option value="bulan">Bulan</option>
+                  <option value="total">Total Laporan</option>
+                  <option value="pending">Pending</option>
+                  <option value="diverifikasi">Diverifikasi</option>
+                  <option value="diproses">Diproses</option>
+                  <option value="selesai">Selesai</option>
                 </select>
 
                 <button
                   type="button"
                   onClick={() =>
-                    setSortDirection(
-                      (previous) =>
-                        previous === "asc"
-                          ? "desc"
-                          : "asc"
+                    setSortDirection((previous) =>
+                      previous === "asc" ? "desc" : "asc"
                     )
                   }
                 >
-                  {sortDirection === "asc"
-                    ? "A-Z"
-                    : "Z-A"}
+                  {sortDirection === "asc" ? "A-Z" : "Z-A"}
                 </button>
               </div>
             </div>
 
-            {/* ENTRIES */}
-
-            <div
-              className={styles.entries}
-            >
-              <span>
-                Tampilkan
-              </span>
+            <div className={styles.entries}>
+              <span>Tampilkan</span>
 
               <select
                 value={entriesPerPage}
                 onChange={(event) => {
-                  setEntriesPerPage(
-                    Number(
-                      event.target.value
-                    )
-                  );
+                  setEntriesPerPage(Number(event.target.value));
                   setCurrentPage(1);
                 }}
               >
-                <option value={5}>
-                  5
-                </option>
-
-                <option value={10}>
-                  10
-                </option>
-
-                <option value={25}>
-                  25
-                </option>
-
-                <option value={50}>
-                  50
-                </option>
+                <option value={5}>5</option>
+                <option value={10}>10</option>
+                <option value={25}>25</option>
+                <option value={50}>50</option>
               </select>
 
-              <span>
-                entri
-              </span>
+              <span>entri</span>
             </div>
           </div>
 
-          {/* =================================================
-              TABLE
-          ================================================= */}
+          {/* TABLE */}
 
-          <div
-            className={
-              styles.tableWrapper
-            }
-          >
+          <div className={styles.tableWrapper}>
             <table>
               <thead>
                 <tr>
-                  <th
-                    className={
-                      styles.numberColumn
-                    }
-                  >
-                    No
-                  </th>
-
-                  <th>
-                    Bulan
-                  </th>
-
-                  <th>
-                    Total Laporan
-                  </th>
-
-                  <th>
-                    Pending
-                  </th>
-
-                  <th>
-                    Diverifikasi
-                  </th>
-
-                  <th>
-                    Diproses
-                  </th>
-
-                  <th>
-                    Selesai
-                  </th>
+                  <th className={styles.numberColumn}>No</th>
+                  <th>Bulan</th>
+                  <th>Total Laporan</th>
+                  <th>Pending</th>
+                  <th>Diverifikasi</th>
+                  <th>Diproses</th>
+                  <th>Selesai</th>
                 </tr>
               </thead>
 
               <tbody>
-                {paginatedData.length > 0 ? (
-                  paginatedData.map(
-                    (item, index) => (
-                      <tr
-                        key={item.id}
-                      >
-                        <td
+                {loading ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className={styles.emptyTable}
+                    >
+                      Memuat data laporan...
+                    </td>
+                  </tr>
+                ) : error ? (
+                  <tr>
+                    <td
+                      colSpan={7}
+                      className={styles.emptyTable}
+                    >
+                      Data belum dapat dimuat.
+                    </td>
+                  </tr>
+                ) : paginatedData.length > 0 ? (
+                  paginatedData.map((item, index) => (
+                    <tr key={item.id}>
+                      <td className={styles.numberColumn}>
+                        {startIndex + index + 1}
+                      </td>
+
+                      <td>
+                        <strong className={styles.monthName}>
+                          {item.bulan}
+                        </strong>
+
+                        <small>
+                          {item.tahun}
+                          {item.archived ? " • Arsip" : ""}
+                        </small>
+                      </td>
+
+                      <td>
+                        <span className={styles.totalBadge}>
+                          {item.total}
+                        </span>
+                      </td>
+
+                      <td>
+                        <span
                           className={
-                            styles.numberColumn
+                            item.pending > 0
+                              ? styles.pendingValue
+                              : styles.zeroValue
                           }
                         >
-                          {startIndex +
-                            index +
-                            1}
-                        </td>
+                          {item.pending}
+                        </span>
+                      </td>
 
-                        <td>
-                          <strong
-                            className={
-                              styles.monthName
-                            }
-                          >
-                            {item.bulan}
-                          </strong>
+                      <td>
+                        <span
+                          className={
+                            item.diverifikasi > 0
+                              ? styles.verifiedValue
+                              : styles.zeroValue
+                          }
+                        >
+                          {item.diverifikasi}
+                        </span>
+                      </td>
 
-                          <small>
-                            {item.tahun}
-                          </small>
-                        </td>
+                      <td>
+                        <span
+                          className={
+                            item.diproses > 0
+                              ? styles.processValue
+                              : styles.zeroValue
+                          }
+                        >
+                          {item.diproses}
+                        </span>
+                      </td>
 
-                        <td>
-                          <span
-                            className={
-                              styles.totalBadge
-                            }
-                          >
-                            {item.total}
-                          </span>
-                        </td>
-
-                        <td>
-                          <span
-                            className={
-                              item.pending > 0
-                                ? styles.pendingValue
-                                : styles.zeroValue
-                            }
-                          >
-                            {item.pending}
-                          </span>
-                        </td>
-
-                        <td>
-                          <span
-                            className={
-                              item.diverifikasi >
-                              0
-                                ? styles.verifiedValue
-                                : styles.zeroValue
-                            }
-                          >
-                            {
-                              item.diverifikasi
-                            }
-                          </span>
-                        </td>
-
-                        <td>
-                          <span
-                            className={
-                              item.diproses > 0
-                                ? styles.processValue
-                                : styles.zeroValue
-                            }
-                          >
-                            {item.diproses}
-                          </span>
-                        </td>
-
-                        <td>
-                          <span
-                            className={
-                              item.selesai > 0
-                                ? styles.completeValue
-                                : styles.zeroValue
-                            }
-                          >
-                            {item.selesai}
-                          </span>
-                        </td>
-                      </tr>
-                    )
-                  )
+                      <td>
+                        <span
+                          className={
+                            item.selesai > 0
+                              ? styles.completeValue
+                              : styles.zeroValue
+                          }
+                        >
+                          {item.selesai}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
                 ) : (
                   <tr>
                     <td
                       colSpan={7}
-                      className={
-                        styles.emptyTable
-                      }
+                      className={styles.emptyTable}
                     >
-                      Tidak ada data
-                      laporan yang sesuai
+                      Tidak ada data laporan yang sesuai
                       dengan filter.
                     </td>
                   </tr>
@@ -979,15 +1039,9 @@ export default function RekapLaporanBulananPage() {
             </table>
           </div>
 
-          {/* =================================================
-              FOOTER / PAGINATION
-          ================================================= */}
+          {/* PAGINATION */}
 
-          <div
-            className={
-              styles.tableFooter
-            }
-          >
+          <div className={styles.tableFooter}>
             <span>
               Menampilkan{" "}
               {filteredData.length === 0
@@ -995,32 +1049,19 @@ export default function RekapLaporanBulananPage() {
                 : startIndex + 1}{" "}
               sampai{" "}
               {Math.min(
-                startIndex +
-                  entriesPerPage,
+                startIndex + entriesPerPage,
                 filteredData.length
               )}{" "}
-              dari{" "}
-              {filteredData.length}{" "}
-              entri
+              dari {filteredData.length} entri
             </span>
 
-            <div
-              className={
-                styles.pagination
-              }
-            >
+            <div className={styles.pagination}>
               <button
                 type="button"
-                disabled={
-                  safeCurrentPage === 1
-                }
+                disabled={safeCurrentPage === 1}
                 onClick={() =>
-                  setCurrentPage(
-                    (previous) =>
-                      Math.max(
-                        1,
-                        previous - 1
-                      )
+                  setCurrentPage((previous) =>
+                    Math.max(1, previous - 1)
                   )
                 }
               >
@@ -1028,24 +1069,18 @@ export default function RekapLaporanBulananPage() {
               </button>
 
               {Array.from(
-                {
-                  length: totalPages,
-                },
-                (_, index) =>
-                  index + 1
+                { length: totalPages },
+                (_, index) => index + 1
               ).map((page) => (
                 <button
                   key={page}
                   type="button"
                   className={
-                    page ===
-                    safeCurrentPage
+                    page === safeCurrentPage
                       ? styles.activePage
                       : ""
                   }
-                  onClick={() =>
-                    setCurrentPage(page)
-                  }
+                  onClick={() => setCurrentPage(page)}
                 >
                   {page}
                 </button>
@@ -1053,17 +1088,10 @@ export default function RekapLaporanBulananPage() {
 
               <button
                 type="button"
-                disabled={
-                  safeCurrentPage ===
-                  totalPages
-                }
+                disabled={safeCurrentPage === totalPages}
                 onClick={() =>
-                  setCurrentPage(
-                    (previous) =>
-                      Math.min(
-                        totalPages,
-                        previous + 1
-                      )
+                  setCurrentPage((previous) =>
+                    Math.min(totalPages, previous + 1)
                   )
                 }
               >

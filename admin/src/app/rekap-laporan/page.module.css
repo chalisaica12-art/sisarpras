@@ -910,3 +910,91 @@
     justify-content: flex-end;
   }
 }
+
+/* =========================================================
+   ARCHIVE NOTICE
+========================================================= */
+
+.archiveNotice {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+
+  margin-top: 15px;
+  padding: 12px 16px;
+
+  background: #f0f6ff;
+  border: 1px solid #dce8f8;
+  border-radius: 9px;
+}
+
+.archiveNoticeIcon {
+  width: 23px;
+  height: 23px;
+  flex: 0 0 23px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  color: #547bb9;
+  background: #e1ecfa;
+
+  border-radius: 50%;
+}
+
+.archiveNoticeIcon span {
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.archiveNotice p {
+  margin: 0;
+
+  color: #617997;
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+
+/* EXPORT BUTTON */
+
+.tableHeader .headerActions .exportButton {
+  width: 95px !important;
+  min-width: 95px !important;
+  height: 38px !important;
+
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 0 12px !important;
+  box-sizing: border-box;
+
+  background: #ffffff !important;
+  color: #344054 !important;
+
+  border: 1px solid #d6deea !important;
+  border-radius: 11px !important;
+
+  font-family: inherit;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1;
+
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.tableHeader .headerActions .exportButton svg {
+  width: 14px;
+  height: 14px;
+  color: #344054;
+  flex-shrink: 0;
+}
+
+.tableHeader .headerActions .exportButton:hover:not(:disabled) {
+  background: #f8fafc !important;
+  border-color: #b8c5d6 !important;
+}

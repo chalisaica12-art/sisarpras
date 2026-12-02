@@ -1,7 +1,4 @@
-/* =========================
-   FORGOT PASSWORD PAGE
-========================= */
-
+/*FORGOT PASSWORD PAGE*/
 .page {
   min-height: 100vh;
   display: flex;
@@ -11,12 +8,7 @@
   box-sizing: border-box;
   background: #f7f7fd;
 }
-
-
-/* =========================
-   CARD
-========================= */
-
+/*CARD*/
 .card {
   width: 576px;
   min-height: 555px;
@@ -26,19 +18,13 @@
   border-radius: 14px;
   box-shadow: 0 18px 35px rgba(25, 35, 70, 0.13);
 }
-
-
-/* =========================
-   BRAND
-========================= */
-
+/*BRAND*/
 .brand {
   display: flex;
   align-items: center;
   gap: 11px;
   margin-bottom: 25px;
 }
-
 .brandLogo {
   width: 43px;
   height: 43px;
@@ -46,13 +32,11 @@
   object-fit: contain;
   flex-shrink: 0;
 }
-
 .brandText {
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
-
 .brandName {
   margin: 0;
   color: #17245c;
@@ -60,23 +44,16 @@
   font-weight: 700;
   line-height: 1.2;
 }
-
 .brandSubtitle {
   margin: 3px 0 0;
   color: #858998;
   font-size: 10px;
   line-height: 1.3;
 }
-
-
-/* =========================
-   HEADING
-========================= */
-
+/*HEADING*/
 .heading {
   margin-bottom: 27px;
 }
-
 .heading h1 {
   margin: 0 0 10px;
   color: #101c54;
@@ -85,23 +62,16 @@
   font-weight: 700;
   letter-spacing: -0.5px;
 }
-
 .heading p {
   margin: 0;
   color: #555b6c;
   font-size: 14px;
   line-height: 1.5;
 }
-
-
-/* =========================
-   FORM
-========================= */
-
+/*FORM*/
 .formGroup {
   margin-bottom: 22px;
 }
-
 .formGroup label {
   display: block;
   margin-bottom: 9px;
@@ -109,12 +79,7 @@
   font-size: 14px;
   font-weight: 600;
 }
-
-
-/* =========================
-   INPUT
-========================= */
-
+/*INPUT*/
 .inputWrapper {
   height: 44px;
   display: flex;
@@ -129,12 +94,10 @@
   box-sizing: border-box;
   transition: 0.2s ease;
 }
-
 .inputWrapper:focus-within {
   border-color: #263577;
   box-shadow: 0 0 0 2px rgba(38, 53, 119, 0.08);
 }
-
 .inputWrapper input {
   width: 100%;
   height: 100%;
@@ -146,15 +109,10 @@
   font-family: inherit;
   font-size: 14px;
 }
-
 .inputWrapper input::placeholder {
   color: #858998;
 }
-
-
-/* =========================
-   VALIDATION ERROR
-========================= */
+/*VALIDATION ERROR*/
 
 .inputError {
   border-color: #ef4444;
@@ -193,9 +151,7 @@
 }
 
 
-/* =========================
-   INFORMATION BOX
-========================= */
+/*INFORMATION BOX*/
 
 .infoBox {
   display: flex;
@@ -236,9 +192,7 @@
 }
 
 
-/* =========================
-   SEND BUTTON
-========================= */
+/*SEND BUTTON*/
 
 .sendButton {
   width: 100%;
@@ -268,9 +222,7 @@
 }
 
 
-/* =========================
-   BACK BUTTON
-========================= */
+/*BACK BUTTON */
 
 .backButton {
   width: 100%;
@@ -297,9 +249,7 @@
 }
 
 
-/* =========================
-   TABLET
-========================= */
+/*TABLET*/
 
 @media (max-width: 650px) {
   .page {
@@ -377,9 +327,7 @@
 }
 
 
-/* =========================
-   HP
-========================= */
+/* HP */
 
 @media (max-width: 480px) {
   .page {
@@ -510,9 +458,7 @@
 }
 
 
-/* =========================
-   HP SANGAT KECIL
-========================= */
+/*HP SANGAT KECIL */
 
 @media (max-width: 360px) {
   .page {

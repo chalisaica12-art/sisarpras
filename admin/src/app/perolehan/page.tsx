@@ -1,10 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "../../lib/supabase";
 import styles from "./page.module.css";
 
 type Perolehan = {
-  id: number;
+  id: number | string;
   nama: string;
   deskripsi: string;
 };
@@ -12,34 +13,7 @@ type Perolehan = {
 type SortKey = "nama" | "deskripsi";
 type SortDirection = "asc" | "desc";
 
-const perolehanData: Perolehan[] = [
-  {
-    id: 1,
-    nama: "BLUD",
-    deskripsi: "Badan Layanan Umum Daerah",
-  },
-  {
-    id: 2,
-    nama: "BOS",
-    deskripsi: "Bantuan Operasional Sekolah",
-  },
-  {
-    id: 3,
-    nama: "BPOPP",
-    deskripsi:
-      "Biaya Penunjang Operasional Penyelenggaraan Pendidikan",
-  },
-  {
-    id: 4,
-    nama: "CSR",
-    deskripsi: "Corporate Social Responsibility",
-  },
-  {
-    id: 5,
-    nama: "TEFA",
-    deskripsi: "Teaching Factory",
-  },
-];
+
 
 /* =========================================================
    ICON
@@ -105,15 +79,6 @@ function EyeIcon() {
   );
 }
 
-function EditIcon() {
-  return (
-    <Icon size={16}>
-      <path d="M12 20h9" />
-      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z" />
-    </Icon>
-  );
-}
-
 function TrashIcon() {
   return (
     <Icon size={16}>
@@ -130,7 +95,36 @@ function TrashIcon() {
    PAGE
 ========================================================= */
 
+type BarangPerolehan = {
+  id: number | string;
+  kode_barang: string;
+  nama_barang: string;
+  tahun_pembelian: string;
+  kondisi: string;
+  lokasi: string;
+  jumlah: number;
+  jumlah_baik: number;
+  jumlah_rusak_ringan: number;
+  jumlah_rusak_berat: number;
+};
+
 export default function PerolehanPage() {
+  const [perolehanData, setPerolehanData] = useState<Perolehan[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<Perolehan | null>(null);
+  const [detailItem, setDetailItem] = useState<Perolehan | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<Perolehan | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [detailBarang, setDetailBarang] = useState<BarangPerolehan[]>([]);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [formNama, setFormNama] = useState("");
+  const [formDeskripsi, setFormDeskripsi] = useState("");
+
   const [search, setSearch] = useState("");
 
   const [filter, setFilter] =
@@ -147,6 +141,205 @@ export default function PerolehanPage() {
 
   const [currentPage, setCurrentPage] =
     useState(1);
+
+  async function loadPerolehan() {
+    setLoading(true);
+    setErrorMessage("");
+
+    const { data, error } = await supabase
+      .from("data_perolehan")
+      .select("id, nama, deskripsi")
+      .order("nama", { ascending: true });
+
+    if (error) {
+      setErrorMessage(`Gagal memuat data perolehan: ${error.message}`);
+      setPerolehanData([]);
+    } else {
+      setPerolehanData((data ?? []).map((item: any) => ({
+        id: item.id,
+        nama: String(item.nama ?? ""),
+        deskripsi: String(item.deskripsi ?? ""),
+      })));
+    }
+
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadPerolehan();
+  }, []);
+
+  // Notifikasi otomatis menghilang agar tidak memenuhi halaman.
+  useEffect(() => {
+    if (!successMessage && !errorMessage) return;
+
+    const timer = window.setTimeout(() => {
+      setSuccessMessage("");
+      setErrorMessage("");
+    }, errorMessage ? 5000 : 4000);
+
+    return () => window.clearTimeout(timer);
+  }, [successMessage, errorMessage]);
+
+  function openAddModal() {
+    setEditingItem(null);
+    setFormNama("");
+    setFormDeskripsi("");
+    setErrorMessage("");
+    setModalOpen(true);
+  }
+
+  function openEditModal(item: Perolehan) {
+    setEditingItem(item);
+    setFormNama(item.nama);
+    setFormDeskripsi(item.deskripsi);
+    setErrorMessage("");
+    setModalOpen(true);
+  }
+
+  async function handleSave(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nama = formNama.trim();
+    const deskripsi = formDeskripsi.trim();
+
+    if (!nama || !deskripsi) {
+      setErrorMessage("Nama dan deskripsi perolehan wajib diisi.");
+      return;
+    }
+
+    const duplicate = perolehanData.some(
+      (item) =>
+        item.id !== editingItem?.id &&
+        item.nama.trim().toLowerCase() === nama.toLowerCase()
+    );
+
+    if (duplicate) {
+      setErrorMessage("Nama perolehan tersebut sudah tersedia.");
+      return;
+    }
+
+    setSaving(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    try {
+      if (editingItem) {
+        const namaLama = editingItem.nama;
+
+        const { error: updateError } = await supabase
+          .from("data_perolehan")
+          .update({ nama, deskripsi })
+          .eq("id", editingItem.id);
+
+        if (updateError) throw updateError;
+
+        // Keep existing inventory references synchronized when the source is renamed.
+        if (namaLama !== nama) {
+          const { error: barangError } = await supabase
+            .from("barang")
+            .update({ asal_perolehan: nama })
+            .eq("asal_perolehan", namaLama);
+
+          if (barangError) {
+            throw new Error(
+              `Nama perolehan tersimpan, tetapi referensi pada Data Barang belum berhasil diperbarui: ${barangError.message}`
+            );
+          }
+        }
+
+        setSuccessMessage("Data perolehan berhasil diperbarui.");
+      } else {
+        const { error: insertError } = await supabase
+          .from("data_perolehan")
+          .insert({ nama, deskripsi });
+
+        if (insertError) throw insertError;
+        setSuccessMessage("Data perolehan berhasil ditambahkan.");
+      }
+
+      setModalOpen(false);
+      setEditingItem(null);
+      setFormNama("");
+      setFormDeskripsi("");
+      await loadPerolehan();
+    } catch (error: any) {
+      setErrorMessage(error?.message ?? "Gagal menyimpan data perolehan.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleDelete(item: Perolehan) {
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    const { count, error: countError } = await supabase
+      .from("barang")
+      .select("id", { count: "exact", head: true })
+      .eq("asal_perolehan", item.nama);
+
+    if (countError) {
+      setErrorMessage(`Gagal memeriksa penggunaan perolehan: ${countError.message}`);
+      return;
+    }
+
+    if ((count ?? 0) > 0) {
+      setErrorMessage(
+        `Perolehan ${item.nama} masih digunakan oleh ${count} data barang. Ubah asal perolehan barang tersebut sebelum menghapusnya.`
+      );
+      return;
+    }
+
+    // Tampilkan modal konfirmasi buatan aplikasi, bukan dialog bawaan browser.
+    setDeleteTarget(item);
+  }
+
+  async function confirmDelete() {
+    if (!deleteTarget || deleting) return;
+
+    setDeleting(true);
+    setErrorMessage("");
+    setSuccessMessage("");
+
+    const { error } = await supabase
+      .from("data_perolehan")
+      .delete()
+      .eq("id", deleteTarget.id);
+
+    if (error) {
+      setErrorMessage(`Gagal menghapus data perolehan: ${error.message}`);
+      setDeleting(false);
+      setDeleteTarget(null);
+      return;
+    }
+
+    setDeleteTarget(null);
+    setDeleting(false);
+    setSuccessMessage("Data perolehan berhasil dihapus.");
+    await loadPerolehan();
+  }
+
+  async function openDetail(item: Perolehan) {
+    setDetailItem(item);
+    setDetailBarang([]);
+    setDetailLoading(true);
+    setErrorMessage("");
+
+    const { data, error } = await supabase
+      .from("barang")
+      .select("id, kode_barang, nama_barang, tahun_pembelian, kondisi, lokasi, jumlah, jumlah_baik, jumlah_rusak_ringan, jumlah_rusak_berat")
+      .eq("asal_perolehan", item.nama)
+      .eq("is_active", true)
+      .order("nama_barang", { ascending: true });
+
+    if (error) {
+      setErrorMessage(`Gagal memuat barang dari ${item.nama}: ${error.message}`);
+    } else {
+      setDetailBarang((data ?? []) as BarangPerolehan[]);
+    }
+
+    setDetailLoading(false);
+  }
 
   /* =========================================================
      SEARCH + FILTER
@@ -176,7 +369,7 @@ export default function PerolehanPage() {
         matchesFilter
       );
     });
-  }, [search, filter]);
+  }, [perolehanData, search, filter]);
 
   /* =========================================================
      SORTING
@@ -327,6 +520,7 @@ export default function PerolehanPage() {
           <button
             type="button"
             className={styles.addButton}
+            onClick={openAddModal}
           >
             <PlusIcon />
             Tambah Data
@@ -338,6 +532,62 @@ export default function PerolehanPage() {
         =================================================== */}
 
         <section className={styles.tableCard}>
+          {(errorMessage || successMessage) && (
+            <div
+              role={errorMessage ? "alert" : "status"}
+              style={{
+                position: "fixed",
+                top: 22,
+                right: 22,
+                zIndex: 2000,
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                width: "max-content",
+                minWidth: 0,
+                maxWidth: "min(420px, calc(100vw - 32px))",
+                boxSizing: "border-box",
+                padding: "13px 16px",
+                borderRadius: 16,
+                border: `1px solid ${errorMessage ? "#fca5a5" : "#86efac"}`,
+                background: errorMessage ? "#fee2e2" : "#dcfce7",
+                color: errorMessage ? "#991b1b" : "#166534",
+                boxShadow: "0 8px 24px rgba(15, 23, 42, 0.10)",
+                fontSize: 14,
+                lineHeight: 1.45,
+                fontWeight: 600,
+              }}
+            >
+              <span style={{ flex: 1, overflowWrap: "anywhere" }}>
+                {errorMessage || successMessage}
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  setErrorMessage("");
+                  setSuccessMessage("");
+                }}
+                style={{
+                  flex: "0 0 auto",
+                  border: 0,
+                  padding: 0,
+                  width: 22,
+                  height: 22,
+                  display: "inline-flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  background: "transparent",
+                  cursor: "pointer",
+                  color: "inherit",
+                  fontSize: 22,
+                  lineHeight: 1,
+                }}
+                aria-label="Tutup notifikasi"
+              >
+                ×
+              </button>
+            </div>
+          )}
 
           {/* =================================================
               TOOLBAR
@@ -540,7 +790,9 @@ export default function PerolehanPage() {
 
               <tbody>
 
-                {currentData.length > 0 ? (
+                {loading ? (
+                  <tr><td colSpan={4} className={styles.emptyState}>Memuat data perolehan...</td></tr>
+                ) : currentData.length > 0 ? (
                   currentData.map(
                     (item, index) => (
                       <tr key={item.id}>
@@ -595,23 +847,17 @@ export default function PerolehanPage() {
                             <button
                               type="button"
                               className={`${styles.actionButton} ${styles.viewButton}`}
-                              title="Lihat"
+                              title="Lihat barang dari perolehan ini"
+                              onClick={() => openDetail(item)}
                             >
                               <EyeIcon />
                             </button>
 
                             <button
                               type="button"
-                              className={`${styles.actionButton} ${styles.editButton}`}
-                              title="Edit"
-                            >
-                              <EditIcon />
-                            </button>
-
-                            <button
-                              type="button"
                               className={`${styles.actionButton} ${styles.deleteButton}`}
                               title="Hapus"
+                              onClick={() => handleDelete(item)}
                             >
                               <TrashIcon />
                             </button>
@@ -721,6 +967,212 @@ export default function PerolehanPage() {
 
         </section>
       </section>
+
+      {modalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => !saving && setModalOpen(false)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 1000,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: 20, background: "rgba(15, 23, 42, 0.48)",
+          }}
+        >
+          <form
+            onSubmit={handleSave}
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(520px, 100%)", background: "#fff", borderRadius: 18,
+              padding: 26, boxShadow: "0 24px 60px rgba(15,23,42,.2)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "center", marginBottom: 20 }}>
+              <div>
+                <h2 style={{ margin: 0, color: "#1e293b", fontSize: 21 }}>
+                  {editingItem ? "Edit Data Perolehan" : "Tambah Data Perolehan"}
+                </h2>
+                <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>
+                  Lengkapi nama dan deskripsi sumber perolehan.
+                </p>
+              </div>
+              <button type="button" onClick={() => setModalOpen(false)} disabled={saving} aria-label="Tutup"
+                style={{ border: 0, background: "transparent", fontSize: 25, color: "#64748b", cursor: "pointer" }}>×</button>
+            </div>
+
+            {errorMessage && (
+              <div style={{
+                marginBottom: 12,
+                padding: "8px 11px",
+                borderRadius: 8,
+                background: "#fee2e2",
+                color: "#991b1b",
+                fontSize: 12,
+                lineHeight: 1.45,
+                fontWeight: 600,
+              }}>
+                {errorMessage}
+              </div>
+            )}
+
+            <label style={{ display: "block", marginBottom: 15, color: "#475569", fontSize: 13, fontWeight: 600 }}>
+              Nama Perolehan *
+              <input value={formNama} onChange={(event) => setFormNama(event.target.value)}
+                placeholder="Contoh: BOS" required maxLength={100}
+                style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 7, padding: "12px 13px", border: "1px solid #dbe1e8", borderRadius: 10, fontSize: 14 }} />
+            </label>
+
+            <label style={{ display: "block", marginBottom: 22, color: "#475569", fontSize: 13, fontWeight: 600 }}>
+              Deskripsi *
+              <textarea value={formDeskripsi} onChange={(event) => setFormDeskripsi(event.target.value)}
+                placeholder="Masukkan keterangan sumber perolehan..." required rows={4} maxLength={500}
+                style={{ display: "block", width: "100%", boxSizing: "border-box", marginTop: 7, padding: "12px 13px", border: "1px solid #dbe1e8", borderRadius: 10, fontSize: 14, resize: "vertical" }} />
+            </label>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10 }}>
+              <button type="button" onClick={() => setModalOpen(false)} disabled={saving}
+                style={{ padding: "11px 18px", border: "1px solid #dbe1e8", borderRadius: 10, background: "#fff", color: "#475569", fontWeight: 600, cursor: "pointer" }}>
+                Batal
+              </button>
+              <button type="submit" disabled={saving}
+                style={{ padding: "11px 20px", border: 0, borderRadius: 10, background: "#3164c8", color: "#fff", fontWeight: 700, cursor: "pointer" }}>
+                {saving ? "Menyimpan..." : editingItem ? "Simpan Perubahan" : "Simpan Data"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {deleteTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-perolehan-title"
+          onClick={() => !deleting && setDeleteTarget(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1100,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 18,
+            background: "rgba(15, 23, 42, 0.52)",
+            backdropFilter: "blur(3px)",
+          }}
+        >
+          <div
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(360px, 100%)",
+              padding: "22px 22px 18px",
+              borderRadius: 16,
+              background: "#fff",
+              boxShadow: "0 24px 60px rgba(15, 23, 42, 0.24)",
+              textAlign: "center",
+            }}
+          >
+            <div style={{
+              width: 46, height: 46, margin: "0 auto 12px", borderRadius: "50%",
+              display: "flex", alignItems: "center", justifyContent: "center",
+              color: "#dc2626", background: "#fee2e2",
+            }}>
+              <TrashIcon />
+            </div>
+            <h2 id="delete-perolehan-title" style={{ margin: "0 0 7px", color: "#1e293b", fontSize: 17, fontWeight: 700 }}>
+              Hapus Sumber Perolehan?
+            </h2>
+            <p style={{ margin: 0, color: "#64748b", fontSize: 13, lineHeight: 1.55 }}>
+              Yakin ingin menghapus sumber perolehan <strong style={{ color: "#334155" }}>“{deleteTarget.nama}”</strong>?
+            </p>
+            <div style={{ display: "flex", justifyContent: "center", gap: 9, marginTop: 20 }}>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteTarget(null)}
+                style={{ padding: "9px 16px", border: "1px solid #dbe1e8", borderRadius: 9, background: "#fff", color: "#475569", fontSize: 13, fontWeight: 600, cursor: deleting ? "not-allowed" : "pointer" }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={confirmDelete}
+                style={{ padding: "9px 16px", border: 0, borderRadius: 9, background: "#dc2626", color: "#fff", fontSize: 13, fontWeight: 700, cursor: deleting ? "not-allowed" : "pointer", opacity: deleting ? 0.7 : 1 }}
+              >
+                {deleting ? "Menghapus..." : "Ya, Hapus"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {detailItem && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => setDetailItem(null)}
+          style={{
+            position: "fixed", inset: 0, zIndex: 1000,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            padding: 20, background: "rgba(15, 23, 42, 0.48)",
+          }}
+        >
+          <div onClick={(event) => event.stopPropagation()}
+            style={{ width: "min(900px, 100%)", maxHeight: "85vh", overflow: "auto", background: "#fff", borderRadius: 18, padding: 24, boxShadow: "0 24px 60px rgba(15,23,42,.2)" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", gap: 16, alignItems: "flex-start", marginBottom: 18 }}>
+              <div>
+                <h2 style={{ margin: 0, color: "#1e293b", fontSize: 21 }}>Barang dari {detailItem.nama}</h2>
+                <p style={{ margin: "6px 0 0", color: "#64748b", fontSize: 13 }}>{detailItem.deskripsi}</p>
+              </div>
+              <button type="button" onClick={() => setDetailItem(null)} aria-label="Tutup"
+                style={{ border: 0, background: "transparent", fontSize: 25, color: "#64748b", cursor: "pointer" }}>×</button>
+            </div>
+
+            {detailLoading ? (
+              <p style={{ padding: 24, textAlign: "center", color: "#64748b" }}>Memuat barang...</p>
+            ) : detailBarang.length > 0 ? (
+              <div style={{ overflowX: "auto" }}>
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: "#f8fafc", color: "#475569", textAlign: "left" }}>
+                      {["No", "Kode Barang", "Nama Barang", "Tahun", "Baik", "Rusak Ringan", "Rusak Berat", "Total Stok", "Lokasi"].map((heading) => (
+                        <th key={heading} style={{ padding: 12, borderBottom: "1px solid #e2e8f0" }}>{heading}</th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {detailBarang.map((barang, index) => (
+                      <tr key={barang.id}>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{index + 1}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{barang.kode_barang}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7", fontWeight: 600 }}>{barang.nama_barang}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{barang.tahun_pembelian}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{barang.jumlah_baik ?? (barang.kondisi === "Baik" ? barang.jumlah : 0)}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{barang.jumlah_rusak_ringan ?? (barang.kondisi === "Rusak Ringan" ? barang.jumlah : 0)}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{barang.jumlah_rusak_berat ?? (barang.kondisi === "Rusak Berat" ? barang.jumlah : 0)}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7", fontWeight: 700 }}>{barang.jumlah}</td>
+                        <td style={{ padding: 12, borderBottom: "1px solid #eef2f7" }}>{barang.lokasi}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div style={{ padding: 28, textAlign: "center", color: "#64748b", background: "#f8fafc", borderRadius: 12 }}>
+                Belum ada barang dengan asal perolehan {detailItem.nama}.
+              </div>
+            )}
+
+            <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 20 }}>
+              <button type="button" onClick={() => setDetailItem(null)}
+                style={{ padding: "7px 14px", minWidth: 0, height: 36, fontSize: 13, lineHeight: 1.2, border: "1px solid #dbe1e8", borderRadius: 9, background: "#fff", color: "#475569", fontWeight: 600, cursor: "pointer" }}>
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

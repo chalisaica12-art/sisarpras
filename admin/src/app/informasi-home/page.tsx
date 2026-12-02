@@ -402,12 +402,8 @@ function EmptyTemplateCard({
           <div className={styles.emptyContact}>
             <PhoneIcon />
             <div>
-              <strong>
-                Nomor kontak
-              </strong>
-              <span>
-                WhatsApp Siaga Sarpras
-              </span>
+              <strong>Teks 1</strong>
+              <span>Teks 2</span>
             </div>
           </div>
         </>
@@ -428,16 +424,9 @@ function EmptyTemplateCard({
       )}
 
       {template.type === "Informasi Layanan" && (
-        <>
-          <p className={styles.emptyDescription}>
-            Deskripsi layanan akan
-            ditampilkan di sini.
-          </p>
-
-          <div className={styles.emptyLink}>
-            Lihat panduan layanan →
-          </div>
-        </>
+        <p className={styles.emptyDescription}>
+          Deskripsi layanan akan ditampilkan di sini.
+        </p>
       )}
 
       <button
@@ -509,7 +498,7 @@ function UploadedCard({
             </span>
           )}
 
-          {item.jam && (
+          {item.jam && item.template === "Layanan Pengaduan" && (
             <span>
               {item.jam}
             </span>
@@ -529,9 +518,15 @@ function UploadedCard({
             </span>
           )}
 
-          {item.whatsapp && (
+          {item.template === "Bantuan Cepat" && item.whatsapp && (
             <span>
-              {item.whatsapp}
+              Teks 1: {item.whatsapp}
+            </span>
+          )}
+
+          {item.template === "Bantuan Cepat" && item.jam && (
+            <span>
+              Teks 2: {item.jam}
             </span>
           )}
         </div>
@@ -588,6 +583,23 @@ export default function InformasiHomePage() {
 
   const [loadingInformation, setLoadingInformation] =
     useState(true);
+
+  const [notification, setNotification] = useState<{
+    type: "success" | "error" | "info";
+    message: string;
+  } | null>(null);
+
+  const [pendingDelete, setPendingDelete] = useState<Information | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [isSaving, setIsSaving] = useState(false);
+
+  function showNotification(
+    type: "success" | "error" | "info",
+    message: string
+  ) {
+    setNotification({ type, message });
+    window.setTimeout(() => setNotification(null), 3500);
+  }
 
   const [selectedTemplate, setSelectedTemplate] =
     useState<TemplateType | null>(null);
@@ -716,8 +728,8 @@ export default function InformasiHomePage() {
      LOAD DARI SUPABASE + REALTIME
   ======================================================= */
 
-  async function loadInformation() {
-    setLoadingInformation(true);
+  async function loadInformation(showLoader = false) {
+    if (showLoader) setLoadingInformation(true);
 
     const { data: mainRows, error: mainError } = await supabase
       .from("informasi")
@@ -726,7 +738,7 @@ export default function InformasiHomePage() {
 
     if (mainError) {
       console.error("Gagal memuat informasi:", mainError.message, mainError.details, mainError.hint);
-      alert(`Gagal memuat informasi dari Supabase.\n\n${mainError.message}`);
+      showNotification("error", `Gagal memuat informasi: ${mainError.message}`);
       setInformation([]);
       setLoadingInformation(false);
       return;
@@ -753,11 +765,7 @@ export default function InformasiHomePage() {
 
     if (detailErrors.length > 0) {
       console.error("Gagal memuat detail informasi:", detailErrors.map((e: any) => ({ message: e?.message, details: e?.details, hint: e?.hint })));
-      alert(
-        `Gagal memuat detail informasi dari Supabase.\n\n${
-          detailErrors[0]?.message ?? "Terjadi kesalahan."
-        }`
-      );
+      showNotification("error", `Gagal memuat detail informasi: ${detailErrors[0]?.message ?? "Terjadi kesalahan."}`);
       setInformation([]);
       setLoadingInformation(false);
       return;
@@ -826,7 +834,7 @@ export default function InformasiHomePage() {
   }
 
   useEffect(() => {
-    loadInformation();
+    loadInformation(true);
 
     const channel = supabase
       .channel("admin-informasi-home")
@@ -892,11 +900,7 @@ export default function InformasiHomePage() {
   ======================================================= */
 
   async function deleteInformation(item: Information) {
-    const confirmed = window.confirm(
-      `Hapus informasi "${item.judul}"?`
-    );
-
-    if (!confirmed) return;
+    setIsDeleting(true);
 
     const detailTables = [
       "informasi_layanan_pengaduan",
@@ -914,7 +918,8 @@ export default function InformasiHomePage() {
 
       if (error) {
         console.error(`Gagal menghapus ${table}:`, error);
-        alert(`Gagal menghapus informasi.\n\n${error.message}`);
+        showNotification("error", `Informasi gagal dihapus: ${error.message}`);
+        setIsDeleting(false);
         return;
       }
     }
@@ -926,12 +931,17 @@ export default function InformasiHomePage() {
 
     if (error) {
       console.error("Gagal menghapus informasi:", error);
-      alert(`Gagal menghapus informasi.\n\n${error.message}`);
+      showNotification("error", `Informasi gagal dihapus: ${error.message}`);
+      setIsDeleting(false);
       return;
     }
 
-    await loadInformation();
+    // Perbarui daftar secara lokal tanpa memuat ulang halaman atau menampilkan loader.
+    setInformation((current) => current.filter((entry) => entry.id !== item.id));
+    setPendingDelete(null);
+    setIsDeleting(false);
     setCurrentPage(1);
+    showNotification("success", "Informasi berhasil dihapus.");
   }
 
   /* =======================================================
@@ -940,12 +950,12 @@ export default function InformasiHomePage() {
 
   async function saveInformation() {
     if (!form.judul.trim()) {
-      alert("Judul informasi wajib diisi.");
+      showNotification("error", "Judul informasi wajib diisi.");
       return;
     }
 
     if (!form.isi.trim()) {
-      alert("Isi informasi wajib diisi.");
+      showNotification("error", "Isi informasi wajib diisi.");
       return;
     }
 
@@ -967,7 +977,7 @@ export default function InformasiHomePage() {
 
       if (error) {
         console.error("Gagal memperbarui informasi:", error);
-        alert(`Gagal menyimpan informasi ke Supabase.\n\n${error.message}`);
+        showNotification("error", `Gagal menyimpan informasi: ${error.message}`);
         return;
       }
     } else {
@@ -979,11 +989,7 @@ export default function InformasiHomePage() {
 
       if (error || !data) {
         console.error("Gagal menambahkan informasi:", error);
-        alert(
-          `Gagal menyimpan informasi ke Supabase.\n\n${
-            error?.message ?? "ID informasi tidak diterima."
-          }`
-        );
+        showNotification("error", `Gagal menyimpan informasi: ${error?.message ?? "ID informasi tidak diterima."}`);
         return;
       }
 
@@ -991,7 +997,7 @@ export default function InformasiHomePage() {
     }
 
     if (!informationId) {
-      alert("ID informasi tidak ditemukan.");
+      showNotification("error", "ID informasi tidak ditemukan.");
       return;
     }
 
@@ -1012,7 +1018,7 @@ export default function InformasiHomePage() {
 
       if (error) {
         console.error(`Gagal membersihkan ${table}:`, error);
-        alert(`Gagal menyimpan detail informasi.\n\n${error.message}`);
+        showNotification("error", `Gagal menyimpan detail informasi: ${error.message}`);
         return;
       }
     }
@@ -1035,7 +1041,6 @@ export default function InformasiHomePage() {
         badge: form.badge.trim(),
         isi_pengumuman: form.isi.trim(),
         lokasi: form.lokasi.trim(),
-        periode: form.periode.trim(),
       };
     } else if (form.template === "Bantuan Cepat") {
       detailTable = "informasi_bantuan_cepat";
@@ -1060,8 +1065,6 @@ export default function InformasiHomePage() {
       detailPayload = {
         informasi_id: informationId,
         isi_informasi: form.isi.trim(),
-        teks_tombol: form.teksTombol.trim(),
-        link_tujuan: form.link.trim(),
       };
     }
 
@@ -1071,14 +1074,15 @@ export default function InformasiHomePage() {
 
     if (detailError) {
       console.error("Gagal menyimpan detail informasi:", detailError);
-      alert(`Gagal menyimpan informasi ke Supabase.\n\n${detailError.message}`);
+      showNotification("error", `Gagal menyimpan informasi: ${detailError.message}`);
       return;
     }
 
-    await loadInformation();
+    await loadInformation(false);
     setSelectedTemplate(null);
     setEditingId(null);
     setCurrentPage(1);
+    showNotification("success", isEditing ? "Informasi berhasil diperbarui." : "Informasi berhasil ditambahkan.");
   }
 
   /* =======================================================
@@ -1237,6 +1241,25 @@ export default function InformasiHomePage() {
 
   return (
     <main className={styles.page}>
+      {notification && (
+        <div
+          className={`${styles.notification} ${
+            styles[`notification_${notification.type}`]
+          }`}
+          role="status"
+          aria-live="polite"
+        >
+          <span className={styles.notificationMessage}>{notification.message}</span>
+          <button
+            type="button"
+            onClick={() => setNotification(null)}
+            aria-label="Tutup notifikasi"
+          >
+            ✖
+          </button>
+        </div>
+      )}
+
       {/* =================================================
           HEADER
       ================================================= */}
@@ -1515,11 +1538,7 @@ export default function InformasiHomePage() {
                       item
                     )
                   }
-                  onDelete={() =>
-                    deleteInformation(
-                      item
-                    )
-                  }
+                  onDelete={() => setPendingDelete(item)}
                 />
               )
             )
@@ -1824,20 +1843,16 @@ export default function InformasiHomePage() {
 
                           <div>
                             <strong>
-                              {form.telepon ||
-                                "Nomor kontak"}
+                              {form.telepon || "Nomor Telepon"}
                             </strong>
 
                             <span>
-                              {form.whatsapp ||
-                                "WhatsApp Siaga Sarpras"}
+                              {form.whatsapp || "Teks 1"}
                             </span>
 
-                            {form.jam && (
-                              <small>
-                                {form.jam}
-                              </small>
-                            )}
+                            <small>
+                              {form.jam || "Teks 2"}
+                            </small>
                           </div>
                         </div>
                       )}
@@ -1859,18 +1874,13 @@ export default function InformasiHomePage() {
                           </div>
                         )}
 
-                      {form.template ===
-                        "Informasi Layanan" && (
-                        <div
-                          className={
-                            styles.previewLink
-                          }
-                        >
-                          {form.teksTombol ||
-                            "Lihat panduan pelaporan"}{" "}
-                          →
+                      {form.template === "Informasi Penting" && (
+                        <div className={styles.previewLocation}>
+                          <InfoIcon />
+                          <span>{form.periode || "Periode informasi"}</span>
                         </div>
                       )}
+
                     </>
                   )}
                 </div>
@@ -2191,37 +2201,6 @@ export default function InformasiHomePage() {
                         />
                       </div>
 
-                      <div
-                        className={
-                          styles.formGroup
-                        }
-                      >
-                        <label>
-                          Periode
-                        </label>
-
-                        <input
-                          value={
-                            form.periode
-                          }
-                          placeholder="Contoh: Minggu ini"
-                          onChange={(
-                            event
-                          ) =>
-                            setForm(
-                              (
-                                previous
-                              ) => ({
-                                ...previous,
-                                periode:
-                                  event
-                                    .target
-                                    .value,
-                              })
-                            )
-                          }
-                        />
-                      </div>
                     </div>
                   </>
                 )}
@@ -2306,14 +2285,14 @@ export default function InformasiHomePage() {
                         }
                       >
                         <label>
-                          WhatsApp
+                          Teks 1
                         </label>
 
                         <input
                           value={
                             form.whatsapp
                           }
-                          placeholder="WhatsApp Siaga Sarpras"
+                          placeholder="Masukkan teks pertama"
                           onChange={(
                             event
                           ) =>
@@ -2339,14 +2318,14 @@ export default function InformasiHomePage() {
                       }
                     >
                       <label>
-                        Jam Layanan
+                        Teks 2
                       </label>
 
                       <input
                         value={
                           form.jam
                         }
-                        placeholder="Pukul 07.00 - 16.00 WIB"
+                        placeholder="Masukkan teks kedua"
                         onChange={(
                           event
                         ) =>
@@ -2544,76 +2523,6 @@ export default function InformasiHomePage() {
                         }
                       />
                     </div>
-
-                    <div
-                      className={
-                        styles.formGrid
-                      }
-                    >
-                      <div
-                        className={
-                          styles.formGroup
-                        }
-                      >
-                        <label>
-                          Teks Tombol
-                        </label>
-
-                        <input
-                          value={
-                            form.teksTombol
-                          }
-                          placeholder="Lihat panduan pelaporan"
-                          onChange={(
-                            event
-                          ) =>
-                            setForm(
-                              (
-                                previous
-                              ) => ({
-                                ...previous,
-                                teksTombol:
-                                  event
-                                    .target
-                                    .value,
-                              })
-                            )
-                          }
-                        />
-                      </div>
-
-                      <div
-                        className={
-                          styles.formGroup
-                        }
-                      >
-                        <label>
-                          Link Tujuan
-                        </label>
-
-                        <input
-                          value={
-                            form.link
-                          }
-                          placeholder="/form-pelaporan"
-                          onChange={(
-                            event
-                          ) =>
-                            setForm(
-                              (
-                                previous
-                              ) => ({
-                                ...previous,
-                                link:
-                                  event
-                                    .target
-                                    .value,
-                              })
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
                   </>
                 )}
 
@@ -2693,6 +2602,45 @@ export default function InformasiHomePage() {
                 {editingId
                   ? "Simpan Perubahan"
                   : "Simpan Informasi"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {pendingDelete && (
+        <div className={styles.confirmOverlay}>
+          <div
+            className={styles.confirmDialog}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="confirmDeleteTitle"
+          >
+            <div className={styles.confirmIcon}>
+              <TrashIcon />
+            </div>
+            <h2 id="confirmDeleteTitle">Hapus Informasi?</h2>
+            <p>
+              Apakah kamu yakin ingin menghapus informasi
+              <strong> "{pendingDelete.judul}"</strong>?
+              Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div className={styles.confirmActions}>
+              <button
+                type="button"
+                className={styles.cancelButton}
+                disabled={isDeleting}
+                onClick={() => setPendingDelete(null)}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                className={styles.confirmDeleteButton}
+                disabled={isDeleting}
+                onClick={() => deleteInformation(pendingDelete)}
+              >
+                {isDeleting ? "Menghapus..." : "Ya, Hapus"}
               </button>
             </div>
           </div>

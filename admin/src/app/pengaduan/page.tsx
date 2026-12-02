@@ -32,6 +32,8 @@ type SortKey =
 
 type SortDirection = "asc" | "desc";
 
+type ToastType = "success" | "error" | "warning";
+
 const STORAGE_KEY = "sisarpras_pengaduan_dibaca";
 
 function Icon({
@@ -97,16 +99,6 @@ function TrashIcon() {
   );
 }
 
-function ExternalLinkIcon() {
-  return (
-    <Icon size={15}>
-      <path d="M14 4h6v6" />
-      <path d="M10 14 20 4" />
-      <path d="M20 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h5" />
-    </Icon>
-  );
-}
-
 function convertDate(value: string) {
   const [date, time] = value.split(" ");
   const [day, month, year] = date.split("/");
@@ -141,6 +133,25 @@ export default function PengaduanPage() {
   const [currentPage, setCurrentPage] =
     useState(1);
 
+  const [toast, setToast] = useState<{
+    message: string;
+    type: ToastType;
+  } | null>(null);
+
+  const [deleteConfirmId, setDeleteConfirmId] =
+    useState<string | null>(null);
+
+  function showToast(message: string, type: ToastType = "success") {
+    setToast({ message, type });
+    window.setTimeout(() => {
+      setToast((current) =>
+        current?.message === message && current?.type === type
+          ? null
+          : current
+      );
+    }, 3500);
+  }
+
   /* =======================================================
      LOAD DATA LAPORAN DARI SUPABASE + REALTIME
   ======================================================= */
@@ -174,7 +185,7 @@ export default function PengaduanPage() {
 
       if (error) {
         console.error("Gagal mengambil laporan:", error);
-        alert(`Gagal mengambil laporan: ${error.message}`);
+        showToast(`Gagal mengambil laporan: ${error.message}`, "error");
         return;
       }
 
@@ -210,10 +221,20 @@ export default function PengaduanPage() {
           loadReports();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          console.error("Realtime daftar pengaduan:", status);
+        }
+      });
+
+    // Cadangan jika Realtime tidak aktif/terhubung.
+    const refreshInterval = window.setInterval(() => {
+      loadReports();
+    }, 5000);
 
     return () => {
       active = false;
+      window.clearInterval(refreshInterval);
       supabase.removeChannel(channel);
     };
   }, []);
@@ -384,6 +405,11 @@ export default function PengaduanPage() {
       STORAGE_KEY,
       JSON.stringify(newReadIds)
     );
+
+    // Perbarui badge sidebar pada tab yang sama.
+    window.dispatchEvent(
+      new Event("pengaduan-read-change")
+    );
   }
 
   function openDetail(id: string) {
@@ -391,40 +417,284 @@ export default function PengaduanPage() {
     router.push(`/pengaduan/${id}`);
   }
 
-  async function handleDelete(id: string) {
-    const confirmed =
-      window.confirm(
-        "Apakah kamu yakin ingin menghapus laporan ini?"
-      );
-
-    if (!confirmed) return;
-
-    const { error } = await supabase
-      .from("pengaduan")
-      .delete()
-      .eq("nomor", id);
-
-    if (error) {
-      console.error("Gagal menghapus laporan:", error);
-      alert(`Gagal menghapus laporan: ${error.message}`);
-      return;
-    }
-
-    setData((current) =>
-      current.filter((item) => item.id !== id)
-    );
+  function handleDelete(id: string) {
+    setDeleteConfirmId(id);
   }
 
-  function resetReadStatus() {
-    localStorage.removeItem(
-      STORAGE_KEY
-    );
+  async function confirmDelete() {
+    const id = deleteConfirmId;
+    if (!id) return;
 
-    setReadIds([]);
+    setDeleteConfirmId(null);
+
+    try {
+      // Ambil URL foto. Jika tidak ada atau file sudah hilang,
+      // penghapusan data laporan tetap dilanjutkan.
+      const { data: report, error: fetchError } = await supabase
+        .from("pengaduan")
+        .select("foto_url")
+        .eq("nomor", id)
+        .maybeSingle();
+
+      if (fetchError) {
+        console.error("Gagal mengambil URL foto laporan:", fetchError);
+        showToast(`Gagal mengambil data laporan: ${fetchError.message}`, "error");
+        return;
+      }
+
+      if (!report) {
+        showToast("Laporan tidak ditemukan.", "error");
+        return;
+      }
+
+      let photoWarning = false;
+      const photoUrl = report.foto_url;
+
+      // Hapus foto sebagai proses tambahan, bukan syarat penghapusan laporan.
+      // Bila URL tidak valid, file tidak ditemukan, atau Storage gagal,
+      // data laporan tetap akan dihapus.
+      if (photoUrl && typeof photoUrl === "string") {
+        try {
+          const parsedUrl = new URL(photoUrl);
+          const bucketMarker = "/storage/v1/object/public/bukti-kerusakan/";
+          const markerIndex = parsedUrl.pathname.indexOf(bucketMarker);
+
+          if (markerIndex !== -1) {
+            const photoPath = decodeURIComponent(
+              parsedUrl.pathname.slice(markerIndex + bucketMarker.length)
+            );
+
+            if (photoPath) {
+              const { error: storageError } = await supabase.storage
+                .from("bukti-kerusakan")
+                .remove([photoPath]);
+
+              if (storageError) {
+                console.warn(
+                  "Foto tidak berhasil dihapus dari Storage, tetapi penghapusan laporan tetap dilanjutkan:",
+                  storageError
+                );
+                photoWarning = true;
+              }
+            }
+          } else {
+            console.warn(
+              "URL foto bukan dari bucket bukti-kerusakan. Penghapusan laporan tetap dilanjutkan."
+            );
+            photoWarning = true;
+          }
+        } catch (photoError) {
+          console.warn(
+            "Foto tidak ditemukan atau URL foto tidak valid. Penghapusan laporan tetap dilanjutkan:",
+            photoError
+          );
+          photoWarning = true;
+        }
+      }
+
+      // Hapus data laporan tanpa bergantung pada keberadaan foto di Storage.
+      const { error: deleteError } = await supabase
+        .from("pengaduan")
+        .delete()
+        .eq("nomor", id);
+
+      if (deleteError) {
+        console.error("Gagal menghapus laporan:", deleteError);
+        showToast(`Laporan gagal dihapus: ${deleteError.message}`, "error");
+        return;
+      }
+
+      setData((current) => current.filter((item) => item.id !== id));
+
+      const updatedReadIds = readIds.filter((item) => item !== id);
+      setReadIds(updatedReadIds);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updatedReadIds));
+
+      window.dispatchEvent(new Event("pengaduan-read-change"));
+
+      if (photoWarning) {
+        showToast(
+          "Laporan berhasil dihapus. Foto tidak ditemukan atau tidak berhasil dihapus dari Storage.",
+          "success"
+        );
+      } else {
+        showToast("Laporan berhasil dihapus.", "success");
+      }
+    } catch (error) {
+      console.error("Terjadi kesalahan saat menghapus laporan:", error);
+      showToast("Terjadi kesalahan saat menghapus laporan.", "error");
+    }
   }
 
   return (
     <main className={styles.page}>
+
+      {toast && (
+        <div
+          role="status"
+          aria-live="polite"
+          style={{
+            position: "fixed",
+            top: 24,
+            right: 24,
+            zIndex: 1200,
+            width: "min(370px, calc(100vw - 32px))",
+            display: "flex",
+            alignItems: "center",
+            gap: 12,
+            padding: "12px 16px",
+            borderRadius: 18,
+            background:
+              toast.type === "success"
+                ? "#dcfce7"
+                : toast.type === "warning"
+                  ? "#ffedd5"
+                  : "#fee2e2",
+            border: `1.5px solid ${
+              toast.type === "success"
+                ? "#86efac"
+                : toast.type === "warning"
+                  ? "#fdba74"
+                  : "#fca5a5"
+            }`,
+            boxShadow: "0 12px 30px rgba(15, 23, 42, 0.10)",
+            color:
+              toast.type === "success"
+                ? "#166534"
+                : toast.type === "warning"
+                  ? "#9a3412"
+                  : "#991b1b",
+          }}
+        >
+          <span
+            style={{
+              flex: 1,
+              fontSize: 15,
+              lineHeight: 1.4,
+              fontWeight: 700,
+            }}
+          >
+            {toast.message}
+          </span>
+          <button
+            type="button"
+            aria-label="Tutup notifikasi"
+            onClick={() => setToast(null)}
+            style={{
+              flex: "0 0 auto",
+              border: 0,
+              background: "transparent",
+              color:
+                toast.type === "success"
+                  ? "#166534"
+                  : toast.type === "warning"
+                    ? "#9a3412"
+                    : "#991b1b",
+              cursor: "pointer",
+              fontSize: 23,
+              fontWeight: 700,
+              lineHeight: 1,
+              padding: 0,
+            }}
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {deleteConfirmId && (
+        <div
+          role="presentation"
+          onClick={() => setDeleteConfirmId(null)}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 1300,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 20,
+            background: "rgba(15, 23, 42, 0.48)",
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-dialog-title"
+            onClick={(event) => event.stopPropagation()}
+            style={{
+              width: "min(440px, 100%)",
+              padding: 24,
+              borderRadius: 16,
+              background: "#ffffff",
+              boxShadow: "0 18px 55px rgba(15, 23, 42, 0.22)",
+            }}
+          >
+            <h2
+              id="delete-dialog-title"
+              style={{
+                margin: "0 0 10px",
+                color: "#172033",
+                fontSize: 18,
+                fontWeight: 700,
+              }}
+            >
+              Hapus Laporan?
+            </h2>
+            <p
+              style={{
+                margin: "0 0 24px",
+                color: "#64748b",
+                fontSize: 14,
+                lineHeight: 1.6,
+              }}
+            >
+              Apakah kamu yakin ingin menghapus laporan ini beserta foto buktinya?
+              Tindakan ini tidak dapat dibatalkan.
+            </p>
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "flex-end",
+                gap: 10,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setDeleteConfirmId(null)}
+                style={{
+                  padding: "10px 16px",
+                  border: "1px solid #dbe2ea",
+                  borderRadius: 9,
+                  background: "#ffffff",
+                  color: "#475569",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={confirmDelete}
+                style={{
+                  padding: "10px 16px",
+                  border: 0,
+                  borderRadius: 9,
+                  background: "#dc2626",
+                  color: "#ffffff",
+                  fontSize: 14,
+                  fontWeight: 600,
+                  cursor: "pointer",
+                }}
+              >
+                Ya, Hapus
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {/* HEADER */}
 
@@ -477,33 +747,6 @@ export default function PengaduanPage() {
 
             </div>
 
-            <div className={styles.headerActions}>
-
-              <button
-                type="button"
-                className={
-                  styles.publicButton
-                }
-              >
-                <ExternalLinkIcon />
-                Lihat Form Publik
-              </button>
-
-              {readIds.length > 0 && (
-                <button
-                  type="button"
-                  onClick={
-                    resetReadStatus
-                  }
-                  className={
-                    styles.resetButton
-                  }
-                >
-                  Reset Dibaca
-                </button>
-              )}
-
-            </div>
 
           </div>
 

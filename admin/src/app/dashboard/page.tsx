@@ -1,7 +1,79 @@
+
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { supabase } from "../../lib/supabase";
 import styles from "./page.module.css";
+
+/* =========================
+   TYPES
+========================= */
+
+type BarangRow = {
+  id: string | number;
+  nama_barang?: string | null;
+  kode_barang?: string | null;
+  jumlah?: number | null;
+  jumlah_baik?: number | null;
+  jumlah_rusak_ringan?: number | null;
+  jumlah_rusak_berat?: number | null;
+  kondisi?: string | null;
+  lokasi?: string | null;
+  asal_perolehan?: string | null;
+  tahun_pembelian?: string | number | null;
+  is_active?: boolean;
+};
+
+type PengaduanRow = {
+  id: string | number;
+  nomor?: string | null;
+  status?: string | null;
+  created_at?: string | null;
+};
+
+type ChartItem = {
+  name: string;
+  value: number;
+  color: string;
+};
+
+type MonthlyReport = {
+  period: string;
+  months: string[];
+  values: number[];
+};
+
+/* =========================
+   COLORS
+========================= */
+
+const COLORS = [
+  "#2878e8",
+  "#20a565",
+  "#f2c313",
+  "#ef4444",
+  "#8b5cf6",
+  "#06b6d4",
+  "#f97316",
+  "#64748b",
+  "#ec4899",
+  "#14b8a6",
+];
+
+const MONTHS = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "Mei",
+  "Jun",
+  "Jul",
+  "Agu",
+  "Sep",
+  "Okt",
+  "Nov",
+  "Des",
+];
 
 /* =========================
    ICON
@@ -30,10 +102,6 @@ function Icon({
   );
 }
 
-/* =========================
-   ICON BARANG
-========================= */
-
 function BoxIcon() {
   return (
     <Icon>
@@ -45,10 +113,6 @@ function BoxIcon() {
   );
 }
 
-/* =========================
-   ICON CHECK
-========================= */
-
 function CheckIcon() {
   return (
     <Icon>
@@ -57,10 +121,6 @@ function CheckIcon() {
     </Icon>
   );
 }
-
-/* =========================
-   ICON WARNING
-========================= */
 
 function WarningIcon() {
   return (
@@ -72,10 +132,6 @@ function WarningIcon() {
   );
 }
 
-/* =========================
-   ICON ALERT
-========================= */
-
 function AlertIcon() {
   return (
     <Icon>
@@ -86,34 +142,13 @@ function AlertIcon() {
   );
 }
 
-/* =========================
-   ICON BELL
-========================= */
-
-function BellIcon() {
-  return (
-    <Icon>
-      <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
-      <path d="M10 21h4" />
-    </Icon>
-  );
-}
-
-/* =========================
-   ICON CHEVRON
-========================= */
-
 function ChevronIcon({
-  direction = "down",
+  direction = "right",
 }: {
-  direction?: "down" | "left" | "right";
+  direction?: "left" | "right";
 }) {
   return (
     <Icon size={16}>
-      {direction === "down" && (
-        <path d="m6 9 6 6 6-6" />
-      )}
-
       {direction === "left" && (
         <path d="m15 18-6-6 6-6" />
       )}
@@ -126,45 +161,492 @@ function ChevronIcon({
 }
 
 /* =========================
-   DATA REKAP BULANAN
+   HELPER DATA
 ========================= */
 
-const monthlyData = [
-  {
-    period: "Jan - Jun 2026",
-    months: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun"],
-    values: [5, 9, 4, 12, 10, 16],
-  },
-  {
-    period: "Jul - Des 2026",
-    months: ["Jul", "Agu", "Sep", "Okt", "Nov", "Des"],
-    values: [8, 14, 11, 17, 13, 15],
-  },
-  {
-    period: "Jan - Jun 2027",
-    months: ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun"],
-    values: [7, 10, 8, 14, 12, 18],
-  },
-];
+function safeNumber(value: unknown): number {
+  const number = Number(value ?? 0);
+
+  return Number.isFinite(number)
+    ? Math.max(0, number)
+    : 0;
+}
+
+function getBarangCondition(item: BarangRow) {
+  const baik = safeNumber(
+    item.jumlah_baik ??
+      (item.kondisi === "Baik" ? item.jumlah : 0)
+  );
+
+  const ringan = safeNumber(
+    item.jumlah_rusak_ringan ??
+      (item.kondisi === "Rusak Ringan" ? item.jumlah : 0)
+  );
+
+  const berat = safeNumber(
+    item.jumlah_rusak_berat ??
+      (item.kondisi === "Rusak Berat" ? item.jumlah : 0)
+  );
+
+  return {
+    baik,
+    ringan,
+    berat,
+    total:
+      safeNumber(item.jumlah) ||
+      baik + ringan + berat,
+  };
+}
+
+/* =========================
+   GROUP DATA
+========================= */
+
+function groupBarang(
+  barang: BarangRow[],
+  getName: (item: BarangRow) => string,
+  limit = 5
+): ChartItem[] {
+  const grouped = new Map<string, number>();
+
+  barang.forEach((item) => {
+    const name =
+      getName(item).trim() || "Tidak diketahui";
+
+    const quantity = getBarangCondition(item).total;
+
+    if (quantity <= 0) return;
+
+    grouped.set(
+      name,
+      (grouped.get(name) ?? 0) + quantity
+    );
+  });
+
+  const sorted = Array.from(grouped.entries())
+    .map(([name, value]) => ({ name, value }))
+    .sort((a, b) => b.value - a.value);
+
+  const visible = sorted.slice(0, limit);
+  const remaining = sorted.slice(limit);
+
+  const result: ChartItem[] = visible.map(
+    (item, index) => ({
+      ...item,
+      color: COLORS[index % COLORS.length],
+    })
+  );
+
+  const otherTotal = remaining.reduce(
+    (total, item) => total + item.value,
+    0
+  );
+
+  if (otherTotal > 0) {
+    result.push({
+      name: "Lainnya",
+      value: otherTotal,
+      color: "#9ca3af",
+    });
+  }
+
+  return result;
+}
+
+/* =========================
+   DONUT HELPER
+========================= */
+
+function getDonutBackground(items: ChartItem[]) {
+  const total = items.reduce(
+    (sum, item) => sum + item.value,
+    0
+  );
+
+  if (total <= 0) {
+    return "conic-gradient(#e5e7eb 0deg 360deg)";
+  }
+
+  let currentDegree = 0;
+
+  const segments = items.map((item) => {
+    const start = currentDegree;
+
+    currentDegree +=
+      (item.value / total) * 360;
+
+    return `${item.color} ${start}deg ${currentDegree}deg`;
+  });
+
+  return `conic-gradient(${segments.join(", ")})`;
+}
+
+function getPercentage(value: number, total: number) {
+  if (total <= 0) return 0;
+
+  return Number(((value / total) * 100).toFixed(1));
+}
+
+/* =========================
+   DONUT COMPONENT
+========================= */
+
+function DonutChart({
+  items,
+  total,
+  label,
+}: {
+  items: ChartItem[];
+  total: number;
+  label: string;
+}) {
+  return (
+    <div className={styles.donutArea}>
+      <div
+        className={styles.donut}
+        style={{
+          background: getDonutBackground(items),
+        }}
+      >
+        <div className={styles.donutInner}>
+          <strong>
+            {total.toLocaleString("id-ID")}
+          </strong>
+          <span>{label}</span>
+        </div>
+      </div>
+
+      <div className={styles.legend}>
+        {items.length > 0 ? (
+          items.map((item) => (
+            <div key={item.name}>
+              <span
+                className={styles.legendDot}
+                style={{
+                  backgroundColor: item.color,
+                }}
+              />
+
+              <span>{item.name}</span>
+
+              <strong>
+                {getPercentage(item.value, total)}%
+              </strong>
+            </div>
+          ))
+        ) : (
+          <div>
+            <span
+              className={styles.legendDot}
+              style={{ backgroundColor: "#9ca3af" }}
+            />
+            <span>Belum ada data</span>
+            <strong>0%</strong>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /* =========================
    DASHBOARD
 ========================= */
 
 export default function DashboardPage() {
-  const [languageOpen, setLanguageOpen] = useState(false);
-  const [language, setLanguage] = useState("Indonesia");
+  const [barangData, setBarangData] =
+    useState<BarangRow[]>([]);
+
+  const [pengaduanData, setPengaduanData] =
+    useState<PengaduanRow[]>([]);
+
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const [reportPage, setReportPage] = useState(0);
 
-  const currentReport = monthlyData[reportPage];
+  /* =========================
+     LOAD DATA SUPABASE
+  ========================= */
 
-  const maxValue = 20;
+  useEffect(() => {
+    let active = true;
 
-  /*
-    Membuat titik grafik secara otomatis
-    berdasarkan data bulan yang sedang aktif.
-  */
+    async function loadDashboard() {
+      const [barangResult, pengaduanResult] =
+        await Promise.all([
+          supabase
+            .from("barang")
+            .select("*")
+            .eq("is_active", true),
+
+          supabase
+            .from("pengaduan")
+            .select("*")
+            .order("created_at", { ascending: true }),
+        ]);
+
+      if (!active) return;
+
+      const errors: string[] = [];
+
+      if (barangResult.error) {
+        errors.push(
+          `Data barang: ${barangResult.error.message}`
+        );
+      }
+
+      if (pengaduanResult.error) {
+        errors.push(
+          `Data pengaduan: ${pengaduanResult.error.message}`
+        );
+      }
+
+      if (!barangResult.error) {
+        setBarangData(
+          (barangResult.data ?? []) as BarangRow[]
+        );
+      }
+
+      if (!pengaduanResult.error) {
+        setPengaduanData(
+          (pengaduanResult.data ?? []) as PengaduanRow[]
+        );
+      }
+
+      setErrorMessage(errors.join(" | "));
+      setLoading(false);
+    }
+
+    loadDashboard();
+
+    /* REALTIME BARANG DAN PENGADUAN */
+
+    const channel = supabase
+      .channel("dashboard-realtime")
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "barang",
+        },
+        () => {
+          loadDashboard();
+        }
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "pengaduan",
+        },
+        () => {
+          loadDashboard();
+        }
+      )
+      .subscribe();
+
+    /* CADANGAN REFRESH */
+
+    const refreshInterval = window.setInterval(
+      () => {
+        loadDashboard();
+      },
+      15000
+    );
+
+    return () => {
+      active = false;
+
+      window.clearInterval(refreshInterval);
+
+      supabase.removeChannel(channel);
+    };
+  }, []);
+
+  /* =========================
+     STATISTIK BARANG
+  ========================= */
+
+  const statistics = useMemo(() => {
+    return barangData.reduce(
+      (result, item) => {
+        const condition = getBarangCondition(item);
+
+        result.total += condition.total;
+        result.baik += condition.baik;
+        result.ringan += condition.ringan;
+        result.berat += condition.berat;
+
+        return result;
+      },
+      {
+        total: 0,
+        baik: 0,
+        ringan: 0,
+        berat: 0,
+      }
+    );
+  }, [barangData]);
+
+  const persentaseBaik = getPercentage(
+    statistics.baik,
+    statistics.total
+  );
+
+  /* =========================
+     GRAFIK KONDISI
+  ========================= */
+
+  const conditionChart = useMemo(
+    () => [
+      {
+        name: "Baik",
+        value: statistics.baik,
+        color: "#20bd69",
+      },
+      {
+        name: "Rusak Ringan",
+        value: statistics.ringan,
+        color: "#f2c313",
+      },
+      {
+        name: "Rusak Berat",
+        value: statistics.berat,
+        color: "#ef4444",
+      },
+    ].filter((item) => item.value > 0),
+    [statistics]
+  );
+
+  /* =========================
+     GRAFIK PEROLEHAN
+  ========================= */
+
+  const acquisitionChart = useMemo(
+    () =>
+      groupBarang(
+        barangData,
+        (item) => item.asal_perolehan || "Lainnya"
+      ),
+    [barangData]
+  );
+
+  /* =========================
+     GRAFIK TAHUN PEMBELIAN
+  ========================= */
+
+  const purchaseYearChart = useMemo(
+    () =>
+      groupBarang(
+        barangData,
+        (item) =>
+          String(item.tahun_pembelian ?? "").trim() ||
+          "Tidak diketahui"
+      ),
+    [barangData]
+  );
+
+  /* =========================
+     GRAFIK RUANGAN
+  ========================= */
+
+  const roomChart = useMemo(
+    () =>
+      groupBarang(
+        barangData,
+        (item) => item.lokasi || "Tidak diketahui"
+      ),
+    [barangData]
+  );
+
+  /* =========================
+     REKAP LAPORAN BULANAN
+  ========================= */
+
+  const monthlyData = useMemo(() => {
+    const validReports = pengaduanData.filter(
+      (item) =>
+        item.status !== "Draft" &&
+        item.created_at &&
+        !Number.isNaN(
+          new Date(item.created_at).getTime()
+        )
+    );
+
+    const currentYear = new Date().getFullYear();
+
+    const years = new Set<number>([currentYear]);
+
+    validReports.forEach((item) => {
+      const date = new Date(item.created_at!);
+      years.add(date.getFullYear());
+    });
+
+    const sortedYears = Array.from(years).sort(
+      (a, b) => a - b
+    );
+
+    const periods: MonthlyReport[] = [];
+
+    sortedYears.forEach((year) => {
+      for (let half = 0; half < 2; half++) {
+        const startMonth = half * 6;
+
+        const values = Array(6).fill(0);
+
+        validReports.forEach((item) => {
+          const date = new Date(item.created_at!);
+
+          if (
+            date.getFullYear() === year &&
+            Math.floor(date.getMonth() / 6) === half
+          ) {
+            values[date.getMonth() - startMonth]++;
+          }
+        });
+
+        periods.push({
+          period:
+            half === 0
+              ? `Jan - Jun ${year}`
+              : `Jul - Des ${year}`,
+          months: MONTHS.slice(
+            startMonth,
+            startMonth + 6
+          ),
+          values,
+        });
+      }
+    });
+
+    return periods;
+  }, [pengaduanData]);
+
+  /* =========================
+     PERIODE AKTIF
+  ========================= */
+
+  const safeReportPage = Math.min(
+    reportPage,
+    Math.max(0, monthlyData.length - 1)
+  );
+
+  const currentReport = monthlyData[safeReportPage];
+
+  const maxValue = Math.max(
+    5,
+    Math.ceil(
+      Math.max(...(currentReport?.values ?? [0])) / 5
+    ) * 5
+  );
+
+  /* =========================
+     GRAFIK GARIS
+  ========================= */
+
   const chartWidth = 600;
   const chartHeight = 220;
 
@@ -175,23 +657,18 @@ export default function DashboardPage() {
 
   const usableHeight = 190;
 
-  const points = currentReport.values.map(
+  const points = (currentReport?.values ?? []).map(
     (value, index) => {
       const x =
         horizontalPadding +
-        (index /
-          (currentReport.values.length - 1)) *
-          usableWidth;
+        (index / 5) * usableWidth;
 
       const y =
         usableHeight -
         (value / maxValue) * usableHeight +
         5;
 
-      return {
-        x,
-        y,
-      };
+      return { x, y };
     }
   );
 
@@ -199,16 +676,25 @@ export default function DashboardPage() {
     .map((point) => `${point.x},${point.y}`)
     .join(" ");
 
+  const axisLabels = [
+    maxValue,
+    Math.round(maxValue * 0.75),
+    Math.round(maxValue * 0.5),
+    Math.round(maxValue * 0.25),
+    0,
+  ];
+
+  /* =========================
+     RENDER
+  ========================= */
+
   return (
     <div className={styles.dashboard}>
 
-      {/* =========================
-          HEADER AREA
-      ========================= */}
+      {/* HEADER */}
 
       <section className={styles.topArea}>
         <header className={styles.header}>
-
           <div className={styles.headerText}>
             <h1>Dasbor</h1>
 
@@ -216,172 +702,113 @@ export default function DashboardPage() {
               Ringkasan kondisi sarana dan prasarana sekolah
             </p>
           </div>
-
-          <div className={styles.headerRight}>
-
-            {/* NOTIFIKASI */}
-
-            <button
-              type="button"
-              className={styles.notificationButton}
-              aria-label="Notifikasi"
-            >
-              <BellIcon />
-
-              <span className={styles.notificationDot}>
-                5
-              </span>
-            </button>
-
-            {/* BAHASA */}
-
-            <div className={styles.languageWrapper}>
-              <button
-                type="button"
-                className={`${styles.languageButton} ${
-                  languageOpen
-                    ? styles.languageButtonActive
-                    : ""
-                }`}
-                onClick={() =>
-                  setLanguageOpen((prev) => !prev)
-                }
-              >
-                <span className={styles.languageText}>
-                  Bahasa
-                </span>
-
-                <ChevronIcon />
-              </button>
-
-              {languageOpen && (
-                <div className={styles.languageDropdown}>
-
-                  <button
-                    type="button"
-                    className={styles.languageOption}
-                    onClick={() => {
-                      setLanguage("Indonesia");
-                      setLanguageOpen(false);
-                    }}
-                  >
-                    <span>Indonesia</span>
-
-                    {language === "Indonesia" && (
-                      <strong>✓</strong>
-                    )}
-                  </button>
-
-                  <button
-                    type="button"
-                    className={styles.languageOption}
-                    onClick={() => {
-                      setLanguage("English");
-                      setLanguageOpen(false);
-                    }}
-                  >
-                    <span>English</span>
-
-                    {language === "English" && (
-                      <strong>✓</strong>
-                    )}
-                  </button>
-
-                </div>
-              )}
-            </div>
-          </div>
         </header>
       </section>
 
-      {/* =========================
-          STATISTIC CARDS
-      ========================= */}
+      {/* ERROR */}
+
+      {errorMessage && (
+        <div
+          role="alert"
+          style={{
+            marginBottom: 16,
+            padding: "12px 16px",
+            borderRadius: 9,
+            background: "#fff0f0",
+            color: "#c62828",
+            fontSize: 12,
+          }}
+        >
+          Gagal memuat sebagian data: {errorMessage}
+        </div>
+      )}
+
+      {/* STATISTIK */}
 
       <section className={styles.statsGrid}>
 
-        <div
-          className={`${styles.statCard} ${styles.blueCard}`}
-        >
+        <div className={`${styles.statCard} ${styles.blueCard}`}>
           <div className={styles.statTop}>
             <span className={styles.statLabel}>
               Total Barang
             </span>
 
-            <div
-              className={`${styles.statIcon} ${styles.blueIcon}`}
-            >
+            <div className={`${styles.statIcon} ${styles.blueIcon}`}>
               <BoxIcon />
             </div>
           </div>
 
-          <h2>425</h2>
+          <h2>
+            {loading
+              ? "..."
+              : statistics.total.toLocaleString("id-ID")}
+          </h2>
 
           <p className={styles.statInfo}>
             Total seluruh sarana yang tercatat
           </p>
         </div>
 
-        <div
-          className={`${styles.statCard} ${styles.greenCard}`}
-        >
+        <div className={`${styles.statCard} ${styles.greenCard}`}>
           <div className={styles.statTop}>
             <span className={styles.statLabel}>
               Kondisi Baik
             </span>
 
-            <div
-              className={`${styles.statIcon} ${styles.greenIcon}`}
-            >
+            <div className={`${styles.statIcon} ${styles.greenIcon}`}>
               <CheckIcon />
             </div>
           </div>
 
-          <h2>425</h2>
+          <h2>
+            {loading
+              ? "..."
+              : statistics.baik.toLocaleString("id-ID")}
+          </h2>
 
           <p className={styles.statInfo}>
-            100% dari total barang
+            {persentaseBaik}% dari total barang
           </p>
         </div>
 
-        <div
-          className={`${styles.statCard} ${styles.yellowCard}`}
-        >
+        <div className={`${styles.statCard} ${styles.yellowCard}`}>
           <div className={styles.statTop}>
             <span className={styles.statLabel}>
               Rusak Ringan
             </span>
 
-            <div
-              className={`${styles.statIcon} ${styles.yellowIcon}`}
-            >
+            <div className={`${styles.statIcon} ${styles.yellowIcon}`}>
               <WarningIcon />
             </div>
           </div>
 
-          <h2>0</h2>
+          <h2>
+            {loading
+              ? "..."
+              : statistics.ringan.toLocaleString("id-ID")}
+          </h2>
 
           <p className={styles.statInfo}>
             Perlu pemeliharaan berkala
           </p>
         </div>
 
-        <div
-          className={`${styles.statCard} ${styles.redCard}`}
-        >
+        <div className={`${styles.statCard} ${styles.redCard}`}>
           <div className={styles.statTop}>
             <span className={styles.statLabel}>
               Rusak Berat
             </span>
 
-            <div
-              className={`${styles.statIcon} ${styles.redIcon}`}
-            >
+            <div className={`${styles.statIcon} ${styles.redIcon}`}>
               <AlertIcon />
             </div>
           </div>
 
-          <h2>0</h2>
+          <h2>
+            {loading
+              ? "..."
+              : statistics.berat.toLocaleString("id-ID")}
+          </h2>
 
           <p className={styles.statInfo}>
             Perlu penanganan lebih lanjut
@@ -390,9 +817,7 @@ export default function DashboardPage() {
 
       </section>
 
-      {/* =========================
-          GRAFIK BARIS 1
-      ========================= */}
+      {/* GRAFIK BARIS 1 */}
 
       <section className={styles.chartGrid}>
 
@@ -405,49 +830,11 @@ export default function DashboardPage() {
             </h3>
           </div>
 
-          <div className={styles.donutArea}>
-
-            <div
-              className={styles.donut}
-              style={{
-                background:
-                  "conic-gradient(#20bd69 0deg 360deg)",
-              }}
-            >
-              <div className={styles.donutInner}>
-                <strong>425</strong>
-                <span>Barang</span>
-              </div>
-            </div>
-
-            <div className={styles.legend}>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.greenDot}`}
-                />
-                <span>Baik</span>
-                <strong>100%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.yellowDot}`}
-                />
-                <span>Rusak Ringan</span>
-                <strong>0%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.redDot}`}
-                />
-                <span>Rusak Berat</span>
-                <strong>0%</strong>
-              </div>
-
-            </div>
-          </div>
+          <DonutChart
+            items={conditionChart}
+            total={statistics.total}
+            label="Barang"
+          />
         </div>
 
         {/* PEROLEHAN */}
@@ -459,72 +846,16 @@ export default function DashboardPage() {
             </h3>
           </div>
 
-          <div className={styles.donutArea}>
-
-            <div
-              className={styles.donut}
-              style={{
-                background:
-                  "conic-gradient(#2878e8 0deg 90deg, #20a565 90deg 180deg, #f2c313 180deg 252deg, #ef4444 252deg 306deg, #8b5cf6 306deg 360deg)",
-              }}
-            >
-              <div className={styles.donutInner}>
-                <strong>425</strong>
-                <span>Barang</span>
-              </div>
-            </div>
-
-            <div className={styles.legend}>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.blueDot}`}
-                />
-                <span>BOS</span>
-                <strong>25%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.greenDot}`}
-                />
-                <span>BPOPP</span>
-                <strong>25%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.yellowDot}`}
-                />
-                <span>BLUD</span>
-                <strong>20%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.redDot}`}
-                />
-                <span>CSR</span>
-                <strong>15%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.purpleDot}`}
-                />
-                <span>TEFA</span>
-                <strong>15%</strong>
-              </div>
-
-            </div>
-          </div>
+          <DonutChart
+            items={acquisitionChart}
+            total={statistics.total}
+            label="Barang"
+          />
         </div>
 
       </section>
 
-      {/* =========================
-          GRAFIK BARIS 2
-      ========================= */}
+      {/* GRAFIK BARIS 2 */}
 
       <section className={styles.chartGrid}>
 
@@ -537,41 +868,11 @@ export default function DashboardPage() {
             </h3>
           </div>
 
-          <div className={styles.donutArea}>
-
-            <div
-              className={styles.donut}
-              style={{
-                background:
-                  "conic-gradient(#2878e8 0deg 355deg, #20a866 355deg 360deg)",
-              }}
-            >
-              <div className={styles.donutInner}>
-                <strong>425</strong>
-                <span>Barang</span>
-              </div>
-            </div>
-
-            <div className={styles.legend}>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.blueDot}`}
-                />
-                <span>2025</span>
-                <strong>98.8%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.greenDot}`}
-                />
-                <span>2026</span>
-                <strong>1.2%</strong>
-              </div>
-
-            </div>
-          </div>
+          <DonutChart
+            items={purchaseYearChart}
+            total={statistics.total}
+            label="Barang"
+          />
         </div>
 
         {/* RUANGAN */}
@@ -583,64 +884,16 @@ export default function DashboardPage() {
             </h3>
           </div>
 
-          <div className={styles.donutArea}>
-
-            <div
-              className={styles.donut}
-              style={{
-                background:
-                  "conic-gradient(#2878e8 0deg 333deg, #20a565 333deg 345deg, #f2c313 345deg 350deg, #ef4444 350deg 355deg, #8b5cf6 355deg 360deg)",
-              }}
-            >
-              <div className={styles.donutInner}>
-                <strong>425</strong>
-                <span>Barang</span>
-              </div>
-            </div>
-
-            <div className={styles.legend}>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.blueDot}`}
-                />
-                <span>Ruang Tata Usaha</span>
-                <strong>92.7%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.greenDot}`}
-                />
-                <span>Ruang Bendahara</span>
-                <strong>3.1%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.yellowDot}`}
-                />
-                <span>Ruang Guru</span>
-                <strong>2.1%</strong>
-              </div>
-
-              <div>
-                <span
-                  className={`${styles.legendDot} ${styles.redDot}`}
-                />
-                <span>Ruangan lainnya</span>
-                <strong>2.1%</strong>
-              </div>
-
-            </div>
-          </div>
+          <DonutChart
+            items={roomChart}
+            total={statistics.total}
+            label="Barang"
+          />
         </div>
 
       </section>
 
-      {/* =========================
-          REKAP LAPORAN BULANAN
-      ========================= */}
+      {/* REKAP LAPORAN BULANAN */}
 
       <section className={styles.reportCard}>
 
@@ -654,14 +907,16 @@ export default function DashboardPage() {
             </p>
           </div>
 
-          {/* NAVIGASI BULAN */}
+          {/* NAVIGASI PERIODE */}
 
           <div className={styles.reportNavigation}>
 
             <button
               type="button"
               className={styles.reportArrow}
-              disabled={reportPage === 0}
+              disabled={
+                loading || safeReportPage === 0
+              }
               onClick={() =>
                 setReportPage((prev) =>
                   Math.max(prev - 1, 0)
@@ -673,14 +928,17 @@ export default function DashboardPage() {
             </button>
 
             <div className={styles.reportPeriod}>
-              {currentReport.period}
+              {loading
+                ? "Memuat..."
+                : currentReport?.period ?? "Belum ada data"}
             </div>
 
             <button
               type="button"
               className={styles.reportArrow}
               disabled={
-                reportPage === monthlyData.length - 1
+                loading ||
+                safeReportPage >= monthlyData.length - 1
               }
               onClick={() =>
                 setReportPage((prev) =>
@@ -698,16 +956,14 @@ export default function DashboardPage() {
           </div>
         </div>
 
-        {/* GRAFIK */}
+        {/* GRAFIK GARIS */}
 
         <div className={styles.lineChart}>
 
           <div className={styles.yAxis}>
-            <span>20</span>
-            <span>15</span>
-            <span>10</span>
-            <span>5</span>
-            <span>0</span>
+            {axisLabels.map((value, index) => (
+              <span key={index}>{value}</span>
+            ))}
           </div>
 
           <div className={styles.chartBody}>
@@ -726,35 +982,54 @@ export default function DashboardPage() {
               preserveAspectRatio="none"
             >
 
-              <polyline
-                points={polylinePoints}
-                fill="none"
-                stroke="#243b7a"
-                strokeWidth="3"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              />
+              {points.length > 0 && (
+                <>
+                  <polyline
+                    points={polylinePoints}
+                    fill="none"
+                    stroke="#243b7a"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
 
-              {points.map((point, index) => (
-                <circle
-                  key={`${currentReport.period}-${index}`}
-                  cx={point.x}
-                  cy={point.y}
-                  r="5"
-                  fill="#243b7a"
-                />
-              ))}
+                  {points.map((point, index) => (
+                    <circle
+                      key={`${currentReport?.period}-${index}`}
+                      cx={point.x}
+                      cy={point.y}
+                      r="5"
+                      fill="#243b7a"
+                    />
+                  ))}
+                </>
+              )}
 
             </svg>
 
             <div className={styles.monthLabels}>
-              {currentReport.months.map((month) => (
-                <span key={month}>{month}</span>
-              ))}
+              {(currentReport?.months ?? MONTHS.slice(0, 6)).map(
+                (month) => (
+                  <span key={month}>{month}</span>
+                )
+              )}
             </div>
 
           </div>
         </div>
+
+        {!loading && pengaduanData.length === 0 && (
+          <p
+            style={{
+              textAlign: "center",
+              color: "#9aa1b0",
+              fontSize: 11,
+              marginTop: 8,
+            }}
+          >
+            Belum ada laporan yang tercatat.
+          </p>
+        )}
 
       </section>
 

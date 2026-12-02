@@ -99,9 +99,7 @@ export default function ForgotPasswordPage() {
   ) => {
     event.preventDefault();
 
-    /* =========================
-       VALIDASI EMAIL
-    ========================= */
+    /*VALIDASI EMAIL*/
 
     if (!email.trim()) {
       setError(t("emailRequired"));
@@ -115,10 +113,7 @@ export default function ForgotPasswordPage() {
       return;
     }
 
-    /* =========================
-       VALID
-       NANTI DIHUBUNGKAN SUPABASE
-    ========================= */
+    /* VALID NANTI DIHUBUNGKAN SUPABASE */
 
     setError("");
 
@@ -130,9 +125,7 @@ export default function ForgotPasswordPage() {
     <main className={styles.page}>
       <div className={styles.card}>
 
-        {/* =========================
-            BRAND
-        ========================= */}
+        {/* BRAND */}
 
         <div className={styles.brand}>
           <img
@@ -152,9 +145,7 @@ export default function ForgotPasswordPage() {
           </div>
         </div>
 
-        {/* =========================
-            HEADING
-        ========================= */}
+        {/*HEADING */}
 
         <div className={styles.heading}>
           <h1>
@@ -166,9 +157,7 @@ export default function ForgotPasswordPage() {
           </p>
         </div>
 
-        {/* =========================
-            FORM
-        ========================= */}
+        {/*FORM */}
 
         <form
           onSubmit={handleSubmit}

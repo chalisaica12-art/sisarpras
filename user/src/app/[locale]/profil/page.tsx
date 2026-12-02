@@ -246,25 +246,33 @@ export default function ProfilPage() {
       }
 
       /* =========================
-         UPDATE TABEL PROFILES
+         SIMPAN NAMA KE TABEL PROFILES
+         UPDATE jika profil sudah ada,
+         INSERT jika profil belum ada.
       ========================= */
 
       const { error: profileError } =
         await supabase
           .from("profiles")
-          .update({
-            nama: trimmedName,
-          })
-          .eq("id", user.id);
+          .upsert(
+            {
+              id: user.id,
+              nama: trimmedName,
+              email: user.email ?? email,
+            },
+            {
+              onConflict: "id",
+            }
+          );
 
       if (profileError) {
-        console.log(
-          "Gagal menyimpan profile:",
+        console.error(
+          "Gagal menyimpan nama ke profiles:",
           profileError
         );
 
         alert(
-          "Nama gagal disimpan. Silakan coba lagi."
+          `Nama gagal disimpan. ${profileError.message}`
         );
 
         return;
@@ -272,6 +280,8 @@ export default function ProfilPage() {
 
       /* =========================
          UPDATE USER METADATA
+         Agar nama tetap tersedia setelah
+         logout dan login kembali.
       ========================= */
 
       const { error: authError } =
@@ -282,8 +292,8 @@ export default function ProfilPage() {
         });
 
       if (authError) {
-        console.log(
-          "Gagal memperbarui metadata:",
+        console.error(
+          "Nama tersimpan di profiles, tetapi metadata gagal diperbarui:",
           authError
         );
       }

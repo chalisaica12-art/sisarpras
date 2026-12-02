@@ -1559,3 +1559,106 @@
     box-sizing: border-box;
   }
 }
+
+
+/* =========================
+   VALIDASI / NOTIFIKASI
+========================= */
+
+.toast {
+  position: fixed;
+  top: 86px;
+  right: 24px;
+  z-index: 1000;
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 16px;
+  border: 1px solid #e1e6f3;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #25345f;
+  box-shadow: 0 12px 35px rgba(22, 39, 95, 0.14);
+  font-size: 13px;
+  line-height: 1.5;
+  box-sizing: border-box;
+}
+
+.toast button {
+  flex-shrink: 0;
+  border: 0;
+  background: transparent;
+  color: #687187;
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.toast_success {
+  border-left: 4px solid #8bc34a;
+}
+
+.toast_error {
+  border-left: 4px solid #e05252;
+}
+
+.toast_info {
+  border-left: 4px solid #5277d6;
+}
+
+/* =========================
+   RIWAYAT DATA PELAPOR
+========================= */
+
+.historyField {
+  margin: -3px 0 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.historyField label {
+  color: #273249;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.historyField select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 12px;
+  border: 1px solid #e3e9f7;
+  border-radius: 8px;
+  outline: none;
+  background: #eef2ff;
+  color: #283452;
+  font-family: inherit;
+  font-size: 12px;
+  box-sizing: border-box;
+}
+
+.historyField select:focus {
+  border-color: #9aafe8;
+  box-shadow: 0 0 0 3px rgba(83, 115, 196, 0.12);
+}
+
+.historyField span {
+  color: #778198;
+  font-size: 10px;
+}
+
+@media (max-width: 600px) {
+  .toast {
+    top: 76px;
+    right: 12px;
+    width: calc(100vw - 24px);
+    padding: 12px 13px;
+    font-size: 12px;
+  }
+
+  .historyField {
+    margin-bottom: 18px;
+  }
+}

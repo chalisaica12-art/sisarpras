@@ -46,6 +46,7 @@
   "informationDescription": "Update terbaru mengenai layanan, pemeliharaan, dan pengumuman sarana prasarana sekolah.",
   "previousInformation": "Informasi sebelumnya",
   "nextInformation": "Informasi berikutnya",
+  "noActiveInformation": "Belum ada informasi aktif.",
 
   "active": "Aktif",
   "important": "Penting",
@@ -71,7 +72,7 @@
   "determineLocationDescription": "Pilih lokasi atau ruangan, lalu masukkan nama barang yang mengalami kerusakan.",
 
   "explainDamage": "Jelaskan kerusakan",
-  "explainDamageDescription": "Tuliskan jenis dan kondisi kerusakan dengan jelas. Sertakan foto jika tersedia.",
+  "explainDamageDescription": "Tuliskan jenis dan kondisi kerusakan dengan jelas. Sertakan foto.",
 
   "determineUrgency": "Tentukan urgensi dan kirim laporan",
   "determineUrgencyDescription": "Pilih tingkat urgensi sesuai kondisi kerusakan, kemudian kirim laporan.",
@@ -159,7 +160,7 @@
   "guide": "Panduan Pelaporan",
   "guideReporter": "Isi data pelapor: Masukkan nama, nomor WhatsApp, dan email yang aktif.",
   "guideLocation": "Tentukan lokasi fasilitas yang mengalami kerusakan dengan jelas.",
-  "guideDamage": "Jelaskan jenis dan kondisi kerusakan secara jelas. Sertakan foto jika tersedia.",
+  "guideDamage": "Jelaskan jenis dan kondisi kerusakan secara jelas. Sertakan foto.",
   "guideUrgency": "Tentukan tingkat urgensi sesuai kondisi kerusakan, kemudian kirim laporan."
 },
 
@@ -186,7 +187,8 @@
     "from": "dari",
     "reports": "laporan sarana prasarana",
     "previous": "Sebelumnya",
-    "next": "Selanjutnya"
+    "next": "Selanjutnya",
+    "removeFromList": "Hapus dari daftar"
   },
 
   "Detail": {
@@ -377,5 +379,26 @@
   "saveChanges": "Simpan Perubahan",
   "photoSizeError": "Ukuran foto maksimal 2 MB.",
   "saveSuccess": "Perubahan profil berhasil disimpan."
+},
+
+  "ReportNotifications": {
+    "photoFormat": "Format foto harus JPG, JPEG, atau PNG.",
+    "photoSize": "Ukuran foto maksimal 3 MB. Silakan pilih foto yang lebih kecil.",
+    "photoSaved": "Foto berhasil disimpan.",
+    "photoSaveFailed": "Foto belum berhasil disimpan sebagai draft. Periksa penyimpanan browser lalu pilih foto lagi.",
+    "requiredFields": "Mohon lengkapi semua data yang wajib diisi terlebih dahulu.",
+    "photoRequired": "Foto bukti kerusakan wajib diunggah sebelum laporan dikirim.",
+    "uploadFailed": "Foto gagal diunggah: {message}. Pastikan Storage policy upload sudah diatur.",
+    "insertFailed": "Foto berhasil diunggah, tetapi laporan belum tersimpan: {message}. Periksa izin INSERT tabel pengaduan di Supabase.",
+    "submitSuccess": "Laporan berhasil dikirim. Nomor laporan: {number}",
+    "genericError": "Terjadi kesalahan saat mengirim laporan.",
+    "removed": "Laporan berhasil dihapus dari daftar.",
+    "removeFailed": "Laporan tidak dapat disembunyikan dari daftar.",
+    "cancel": "Batal",
+    "close": "Tutup notifikasi",
+    "loadingTitle": "Memuat laporan...",
+    "loadingDescription": "Data laporan sedang diambil dari sistem.",
+    "maxPhotoSize": "Maks. 3 MB"
+  }
 }
-}
+

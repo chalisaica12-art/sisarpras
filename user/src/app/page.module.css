@@ -537,13 +537,22 @@
   display: flex;
 
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
 
   gap: 14px;
 
   padding: 10px 4px;
 
   min-width: 0;
+  overflow-x: auto;
+  overflow-y: visible;
+  scrollbar-width: none;
+  scroll-behavior: smooth;
+  scroll-snap-type: x mandatory;
+}
+
+.infoCards::-webkit-scrollbar {
+  display: none;
 }
 
 
@@ -553,6 +562,8 @@
 
 .infoCard {
   width: 250px;
+  flex: 0 0 250px;
+  scroll-snap-align: center;
 
   min-height: 258px;
 
@@ -1637,4 +1648,41 @@
   .processGrid {
     grid-template-columns: 1fr;
   }
+}
+
+/* =========================
+   INFORMATION CAROUSEL INTERACTION
+========================= */
+
+.carouselArrow:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.carouselArrow:disabled:hover,
+.carouselArrow:disabled:active {
+  transform: none;
+  background: white;
+}
+
+.infoCard {
+  cursor: pointer;
+}
+
+.infoCard:focus-visible {
+  outline: 2px solid #5278c7;
+  outline-offset: 3px;
+}
+
+.infoDots button {
+  width: 6px;
+  height: 6px;
+  flex: 0 0 6px;
+}
+
+.infoDots button.dotActive {
+  width: 7px;
+  height: 7px;
+  flex-basis: 7px;
 }

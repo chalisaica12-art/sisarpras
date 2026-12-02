@@ -1,819 +1,381 @@
-/* =========================================================
-   PAGE
-========================================================= */
 
-.page {
+.container {
+  padding: 28px;
+  color: #253247;
   min-height: 100vh;
-  background: #f7f8fc;
-  color: #2d3748;
-  padding-bottom: 50px;
+  background: #f7f9fc;
 }
-
-/* =========================================================
-   HEADER
-========================================================= */
 
 .header {
-  width: 100%;
-  padding: 26px 32px 25px;
-
-  background: #eef5ff;
-
-  border-bottom: 1px solid #e2eaf5;
-}
-
-.header > div {
-  width: 100%;
-  max-width: 1450px;
-  margin: 0 auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 20px;
+  margin-bottom: 25px;
 }
 
 .header h1 {
-  margin: 0;
-
-  color: #23477f;
-
-  font-size: 23px;
-  line-height: 1.3;
+  font-size: 24px;
   font-weight: 700;
+  margin: 0 0 7px;
 }
 
 .header p {
-  margin: 7px 0 0;
-
-  color: #7890b2;
-
-  font-size: 12px;
-}
-
-/* =========================================================
-   CONTAINER
-========================================================= */
-
-.container {
-  width: calc(100% - 48px);
-  max-width: 1450px;
-
-  margin: 20px auto 0;
-}
-
-/* =========================================================
-   TABLE CARD
-========================================================= */
-
-.tableCard {
-  width: 100%;
-
-  background: #ffffff;
-
-  border: 1px solid #e3e7ee;
-  border-radius: 12px;
-
-  overflow: hidden;
-
-  box-shadow:
-    0 2px 10px
-      rgba(35, 50, 75, 0.025);
-}
-
-/* =========================================================
-   TABLE HEADER
-========================================================= */
-
-.tableHeader {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  gap: 20px;
-
-  padding: 19px 20px;
-
-  border-bottom: 1px solid #edf0f4;
-}
-
-.tableHeader h2 {
-  margin: 0;
-
-  color: #435168;
-
+  color: #7b8798;
   font-size: 14px;
-  font-weight: 700;
+  margin: 0;
 }
 
-.tableHeader p {
-  margin: 4px 0 0;
-
-  color: #9aa3b2;
-
-  font-size: 9px;
-}
-
-.addButton {
-  height: 35px;
-
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-
-  gap: 6px;
-
-  padding: 0 13px;
-
-  color: #ffffff;
-  background: #547bb9;
-
-  border: 1px solid #547bb9;
-  border-radius: 7px;
-
-  font-family: inherit;
-  font-size: 9px;
-  font-weight: 650;
-
-  cursor: pointer;
-}
-
-.addButton:hover {
-  background: #466da9;
-}
-
-/* =========================================================
-   TABLE TOOLS
-========================================================= */
-
-.tableTools {
+.toolbar {
   display: flex;
   align-items: center;
-
-  gap: 9px;
-
-  padding: 14px 20px;
-
-  border-bottom: 1px solid #edf0f4;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 22px;
 }
 
-/* =========================================================
-   SEARCH
-========================================================= */
-
-.searchBox {
-  width: 310px;
-  height: 35px;
-
-  display: flex;
-  align-items: center;
-
-  gap: 8px;
-
-  padding: 0 10px;
-
-  background: #ffffff;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 7px;
-
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease;
-}
-
-.searchBox:focus-within {
-  border-color: #91b5e9;
-
-  box-shadow:
-    0 0 0 3px
-      rgba(37, 99, 235, 0.06);
-}
-
-.searchBox svg {
-  flex: 0 0 auto;
-
-  color: #98a2b0;
-}
-
-.searchBox input {
-  width: 100%;
-
-  border: 0;
+.search,
+.filter,
+.modal input,
+.modal select {
+  border: 1px solid #dce3ed;
+  border-radius: 9px;
+  padding: 11px 14px;
+  font-size: 14px;
+  background: white;
+  color: #344258;
   outline: none;
-
-  color: #56647a;
-  background: transparent;
-
-  font-family: inherit;
-  font-size: 9px;
+  transition: border 0.2s, box-shadow 0.2s;
 }
 
-.searchBox input::placeholder {
-  color: #a8b0bc;
+.search {
+  flex: 1;
+  min-width: 200px;
 }
 
-/* =========================================================
-   FILTER
-========================================================= */
-
-.filterArea {
-  display: flex;
-  align-items: center;
-
-  gap: 6px;
+.search:focus,
+.filter:focus,
+.modal input:focus {
+  border-color: #83a9e8;
+  box-shadow: 0 0 0 3px rgba(80, 133, 214, 0.12);
 }
 
-.filterLabel {
-  display: flex;
-  align-items: center;
-
-  gap: 4px;
-
-  color: #7f8999;
-
-  font-size: 9px;
-  font-weight: 650;
-
-  white-space: nowrap;
-}
-
-.filterLabel svg {
-  color: #8995a6;
-}
-
-.selectWrap {
-  position: relative;
-}
-
-.selectWrap select {
-  height: 35px;
-
+.filter {
   min-width: 190px;
-
-  appearance: none;
-
-  padding: 0 28px 0 9px;
-
-  color: #59677d;
-  background: #ffffff;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 7px;
-
-  outline: none;
-
-  font-family: inherit;
-  font-size: 9px;
-
   cursor: pointer;
 }
 
-.selectWrap select:focus {
-  border-color: #91b5e9;
-
-  box-shadow:
-    0 0 0 3px
-      rgba(37, 99, 235, 0.06);
-}
-
-.selectWrap svg {
-  position: absolute;
-
-  top: 50%;
-  right: 8px;
-
-  color: #8d98a9;
-
-  pointer-events: none;
-
-  transform: translateY(-50%);
-}
-
-/* =========================================================
-   SORTING
-========================================================= */
-
-.sortArea {
-  display: flex;
-  align-items: center;
-
-  gap: 6px;
-
-  margin-left: auto;
-}
-
-.sortArea > label {
-  color: #7f8999;
-
-  font-size: 9px;
-  font-weight: 650;
-
-  white-space: nowrap;
-}
-
-.sortSelect {
-  display: flex;
-  align-items: center;
-
-  gap: 4px;
-}
-
-.sortSelect select {
-  height: 35px;
-
-  padding: 0 9px;
-
-  color: #59677d;
-  background: #ffffff;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 7px;
-
-  outline: none;
-
-  font-family: inherit;
-  font-size: 9px;
-
+.primaryButton,
+.secondaryButton,
+.editButton,
+.deleteButton {
+  border: none;
+  border-radius: 9px;
+  padding: 10px 16px;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition: 0.2s;
 }
 
-.sortSelect select:focus {
-  border-color: #91b5e9;
-
-  box-shadow:
-    0 0 0 3px
-      rgba(37, 99, 235, 0.06);
+.primaryButton {
+  background: #557fc3;
+  color: white;
 }
 
-.sortSelect button {
-  height: 35px;
-
-  min-width: 43px;
-
-  padding: 0 7px;
-
-  color: #617087;
-  background: #ffffff;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 7px;
-
-  font-family: inherit;
-  font-size: 8px;
-  font-weight: 650;
-
-  cursor: pointer;
+.primaryButton:hover {
+  background: #426bab;
 }
 
-.sortSelect button:hover {
-  color: #4d6f9f;
-  background: #f4f7fb;
+.secondaryButton {
+  background: #eaf0f8;
+  color: #476b9e;
 }
 
-/* =========================================================
-   RESET
-========================================================= */
-
-.resetButton {
-  height: 35px;
-
-  padding: 0 11px;
-
-  color: #68778d;
-  background: #f7f8fa;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 7px;
-
-  font-family: inherit;
-  font-size: 9px;
-  font-weight: 650;
-
-  cursor: pointer;
+.secondaryButton:hover {
+  background: #dce7f5;
 }
 
-.resetButton:hover {
-  color: #4e6f9e;
-  background: #f0f3f7;
+.editButton {
+  background: #eaf2ff;
+  color: #4479c7;
 }
 
-/* =========================================================
-   ENTRIES
-========================================================= */
-
-.entries {
-  display: flex;
-  align-items: center;
-
-  gap: 5px;
-
-  color: #8993a3;
-
-  font-size: 9px;
-
-  white-space: nowrap;
+.editButton:hover {
+  background: #dbe9ff;
 }
 
-.entries select {
-  height: 31px;
-
-  padding: 0 7px;
-
-  color: #59677d;
-  background: #ffffff;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 6px;
-
-  outline: none;
-
-  font-family: inherit;
-  font-size: 9px;
+.deleteButton {
+  background: #fff0f0;
+  color: #d64d4d;
 }
 
-/* =========================================================
-   TABLE WRAPPER
-========================================================= */
+.deleteButton:hover {
+  background: #ffe0e0;
+}
 
 .tableWrapper {
-  width: 100%;
-
+  background: white;
+  border: 1px solid #e5eaf1;
+  border-radius: 13px;
   overflow-x: auto;
+  box-shadow: 0 3px 12px rgba(31, 48, 76, 0.03);
 }
 
-/*
-  Dibuat sengaja lebar supaya tabel tidak terlalu
-  padat dan daftar hak akses punya ruang.
-*/
-
-.tableWrapper table {
+.table {
   width: 100%;
-
-  min-width: 1450px;
-
   border-collapse: collapse;
-
-  table-layout: fixed;
+  min-width: 750px;
 }
 
-/* =========================================================
-   TABLE HEADER
-========================================================= */
-
-.tableWrapper th {
-  height: 46px;
-
-  padding: 0 13px;
-
-  color: #7c8798;
-  background: #fafbfc;
-
-  border-bottom: 1px solid #e8ecf1;
-
+.table th {
+  background: #f5f8fc;
+  color: #718096;
+  font-size: 12px;
+  font-weight: 600;
   text-align: left;
-
-  font-size: 9px;
-  font-weight: 700;
-
-  white-space: nowrap;
+  padding: 15px 18px;
+  border-bottom: 1px solid #e7edf4;
 }
 
-/* =========================================================
-   TABLE BODY
-========================================================= */
-
-.tableWrapper td {
-  padding: 14px 13px;
-
-  color: #59677b;
-
-  border-bottom: 1px solid #edf0f4;
-
-  font-size: 9px;
-
+.table td {
+  padding: 17px 18px;
+  border-bottom: 1px solid #edf1f6;
   vertical-align: top;
+  font-size: 13px;
 }
 
-.tableWrapper tbody tr:hover {
-  background: #fafcff;
+.table tbody tr:hover {
+  background: #fbfdff;
 }
 
-/* =========================================================
-   COLUMNS
-========================================================= */
-
-.numberColumn {
-  width: 55px;
-
-  text-align: center !important;
+.table tbody tr:last-child td {
+  border-bottom: none;
 }
-
-.roleColumn {
-  width: 170px;
-}
-
-.descriptionColumn {
-  width: 270px;
-}
-
-.permissionColumn {
-  width: 850px;
-}
-
-.actionColumn {
-  width: 105px;
-
-  text-align: center !important;
-}
-
-/* =========================================================
-   ROLE
-========================================================= */
 
 .roleName {
-  display: flex;
-  flex-direction: column;
-
-  gap: 5px;
+  font-weight: 600;
+  color: #344258;
 }
 
-.roleName strong {
-  color: #45556c;
-
-  font-size: 10px;
-  font-weight: 700;
-}
-
-.roleName span {
-  display: inline-flex;
-
-  width: fit-content;
-
-  padding: 3px 6px;
-
-  color: #70839f;
-  background: #eef3f9;
-
+.highlight {
+  background: #d7f8df;
+  color: #16803b;
   border-radius: 4px;
-
-  font-size: 7px;
+  padding: 2px 3px;
   font-weight: 700;
-
-  letter-spacing: 0.2px;
 }
-
-/* =========================================================
-   DESCRIPTION
-========================================================= */
-
-.description {
-  max-width: 245px;
-
-  margin: 0;
-
-  color: #8792a2;
-
-  font-size: 9px;
-  line-height: 1.55;
-}
-
-/* =========================================================
-   PERMISSION LIST
-========================================================= */
 
 .permissionList {
   display: flex;
   flex-wrap: wrap;
-
-  align-items: flex-start;
-
   gap: 6px;
+  max-width: 500px;
 }
 
 .permissionBadge {
   display: inline-flex;
   align-items: center;
-
-  min-height: 24px;
-
-  padding: 4px 9px;
-
-  color: #ffffff;
-  background: #547bb9;
-
-  border-radius: 12px;
-
-  font-size: 7px;
-  line-height: 1.2;
-  font-weight: 600;
-
+  background: #557fc3;
+  color: white;
+  border-radius: 20px;
+  padding: 6px 11px;
+  font-size: 11px;
   white-space: nowrap;
-
-  transition:
-    background 0.15s ease,
-    transform 0.15s ease;
 }
 
-/*
-  Hak akses yang cocok dengan search
-  dibuat sedikit lebih menonjol.
-*/
-
-.matchedPermission {
-  background: #365f9f;
-
-  box-shadow:
-    0 0 0 2px
-      rgba(84, 123, 185, 0.18);
+.noPermission {
+  color: #9ba6b5;
+  font-size: 12px;
+  font-style: italic;
 }
-
-/* =========================================================
-   ACTIONS
-========================================================= */
 
 .actions {
   display: flex;
-  align-items: center;
-  justify-content: center;
-
-  gap: 5px;
+  gap: 7px;
+  flex-wrap: wrap;
 }
 
-.actions button {
-  width: 30px;
-  height: 30px;
+.empty {
+  text-align: center;
+  padding: 40px !important;
+  color: #8c98a9;
+}
 
+.success,
+.error {
+  padding: 12px 15px;
+  border-radius: 9px;
+  font-size: 13px;
+  margin-bottom: 15px;
+}
+
+.success {
+  color: #16783a;
+  background: #e5f8eb;
+}
+
+.error {
+  color: #b52e2e;
+  background: #fff0f0;
+}
+
+/* MODAL */
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(19, 32, 51, 0.45);
+  backdrop-filter: blur(3px);
   display: flex;
   align-items: center;
   justify-content: center;
-
-  border-radius: 6px;
-
-  cursor: pointer;
+  padding: 20px;
+  z-index: 999;
 }
 
-.editButton {
-  color: #648b70;
-  background: #eef8f0;
-
-  border: 1px solid #dcecdf;
+.modal {
+  width: 100%;
+  max-width: 500px;
+  max-height: 85vh;
+  overflow-y: auto;
+  background: white;
+  border-radius: 15px;
+  padding: 25px;
+  box-shadow: 0 15px 50px rgba(20, 40, 70, 0.15);
 }
 
-.editButton:hover {
-  background: #e3f2e6;
-}
-
-.deleteButton {
-  color: #c16c6c;
-  background: #fff1f1;
-
-  border: 1px solid #f1dddd;
-}
-
-.deleteButton:hover {
-  background: #fce6e6;
-}
-
-/* =========================================================
-   EMPTY
-========================================================= */
-
-.emptyTable {
-  height: 150px;
-
-  color: #9ba4b1 !important;
-
-  text-align: center !important;
-
-  vertical-align: middle !important;
-}
-
-/* =========================================================
-   FOOTER
-========================================================= */
-
-.tableFooter {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-
-  gap: 15px;
-
-  padding: 14px 20px;
-}
-
-.tableFooter > span {
-  color: #969fad;
-
-  font-size: 9px;
-}
-
-.pagination {
-  display: flex;
-  align-items: center;
-
-  gap: 4px;
-}
-
-.pagination button {
-  width: 29px;
-  height: 29px;
-
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  color: #7d8899;
-  background: #ffffff;
-
-  border: 1px solid #dfe4eb;
-  border-radius: 6px;
-
-  font-family: inherit;
-  font-size: 9px;
-
-  cursor: pointer;
-}
-
-.pagination button:hover:not(:disabled) {
-  color: #4f72a8;
-  background: #f4f7fb;
-
-  border-color: #cbd8e8;
-}
-
-.pagination button.activePage {
-  color: #ffffff;
-  background: #547bb9;
-
-  border-color: #547bb9;
-
+.modal h2 {
+  font-size: 20px;
   font-weight: 700;
+  margin: 0 0 22px;
 }
 
-.pagination button:disabled {
-  opacity: 0.4;
-
-  cursor: not-allowed;
+.modal p {
+  font-size: 14px;
+  line-height: 1.6;
+  color: #6d7b8e;
+  margin-bottom: 18px;
 }
 
-/* =========================================================
-   RESPONSIVE
-========================================================= */
-
-@media (max-width: 1250px) {
-  .tableTools {
-    flex-wrap: wrap;
-  }
-
-  .sortArea {
-    margin-left: 0;
-  }
-
-  .entries {
-    margin-left: auto;
-  }
+.modal > label {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+  margin: 16px 0 8px;
 }
 
-@media (max-width: 800px) {
+.modal > input,
+.modal > select {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.permissionCheckboxes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin-top: 10px;
+  max-height: 250px;
+  overflow-y: auto;
+  padding: 3px;
+}
+
+.checkboxItem {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #e8edf4;
+  border-radius: 8px;
+  font-size: 12px;
+  cursor: pointer;
+  color: #526176;
+}
+
+.checkboxItem:hover {
+  background: #f5f9ff;
+}
+
+.checkboxItem input {
+  accent-color: #557fc3;
+  cursor: pointer;
+}
+
+.modalActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.permissionForm {
+  display: flex;
+  gap: 9px;
+  margin-bottom: 18px;
+}
+
+.permissionForm input {
+  flex: 1;
+  min-width: 0;
+}
+
+.permissionManagementList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 300px;
+  overflow-y: auto;
+}
+
+.permissionManagementItem {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 13px;
+  border: 1px solid #e8edf4;
+  border-radius: 9px;
+  font-size: 13px;
+}
+
+.permissionManagementItem span {
+  color: #526176;
+  overflow-wrap: anywhere;
+}
+
+.deleteOptions {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+@media (max-width: 768px) {
   .container {
-    width: calc(100% - 28px);
+    padding: 18px;
   }
 
   .header {
-    padding: 22px 18px;
-  }
-
-  .header h1 {
-    font-size: 20px;
-  }
-
-  .tableHeader {
     align-items: flex-start;
     flex-direction: column;
   }
 
-  .addButton {
+  .toolbar {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .search,
+  .filter {
     width: 100%;
+    box-sizing: border-box;
   }
 
-  .searchBox {
-    width: 100%;
+  .permissionCheckboxes {
+    grid-template-columns: 1fr;
   }
 
-  .filterArea,
-  .sortArea,
-  .entries {
-    width: 100%;
-    margin-left: 0;
-  }
-
-  .filterArea .selectWrap,
-  .filterArea select {
-    flex: 1;
-  }
-
-  .sortSelect {
-    flex: 1;
-  }
-
-  .sortSelect select {
-    flex: 1;
+  .permissionForm {
+    flex-direction: column;
   }
 }

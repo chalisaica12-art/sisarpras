@@ -1,6 +1,8 @@
+
 "use client";
 
 import { useState } from "react";
+import { usePathname } from "next/navigation";
 import AdminSidebar from "./AdminSidebar";
 
 export default function AdminLayout({
@@ -8,7 +10,21 @@ export default function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
   const [collapsed, setCollapsed] = useState(false);
+
+  // Halaman tanpa sidebar.
+  const isStandalonePage = ["/login", "/buat-password"].includes(
+    pathname
+  );
+
+  if (isStandalonePage) {
+    return (
+      <div className="min-h-screen">
+        {children}
+      </div>
+    );
+  }
 
   return (
     <div
@@ -20,7 +36,6 @@ export default function AdminLayout({
           : "244px minmax(0, 1fr)",
       }}
     >
-      {/* SIDEBAR */}
       <div
         style={{
           width: collapsed ? "72px" : "244px",
@@ -34,7 +49,6 @@ export default function AdminLayout({
         />
       </div>
 
-      {/* HALAMAN ADMIN */}
       <main
         className="min-w-0"
         style={{

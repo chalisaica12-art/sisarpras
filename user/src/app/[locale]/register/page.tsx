@@ -1,3 +1,4 @@
+
 "use client";
 
 import { useState } from "react";
@@ -43,25 +44,21 @@ function LockIcon() {
 }
 
 function EyeIcon({ open }: { open: boolean }) {
-  if (open) {
-    return (
-      <svg
-        width="18"
-        height="18"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
-        <circle cx="12" cy="12" r="2.5" />
-      </svg>
-    );
-  }
-
-  return (
+  return open ? (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6Z" />
+      <circle cx="12" cy="12" r="2.5" />
+    </svg>
+  ) : (
     <svg
       width="18"
       height="18"
@@ -76,29 +73,6 @@ function EyeIcon({ open }: { open: boolean }) {
       <path d="M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 9.5 6 9.5 6a17 17 0 0 1-3.2 3.9" />
       <path d="M6.7 6.7C3.7 8.4 2.5 12 2.5 12s3.5 6 9.5 6a9.8 9.8 0 0 0 2.1-.2" />
       <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
-    </svg>
-  );
-}
-
-function GoogleIcon() {
-  return (
-    <svg width="20" height="20" viewBox="0 0 24 24">
-      <path
-        fill="#4285F4"
-        d="M21.6 12.23c0-.71-.06-1.4-.18-2.05H12v3.88h5.38a4.6 4.6 0 0 1-1.99 3.02v2.51h3.22c1.89-1.74 2.99-4.3 2.99-7.36Z"
-      />
-      <path
-        fill="#34A853"
-        d="M12 22c2.7 0 4.96-.9 6.61-2.41l-3.22-2.51c-.9.6-2.05.96-3.39.96-2.61 0-4.83-1.76-5.62-4.13H3.05A10 10 0 0 0 12 22Z"
-      />
-      <path
-        fill="#FBBC05"
-        d="M6.38 13.91A6 6 0 0 1 6.06 12c0-.66.11-1.3.32-1.91V7.5H3.05A10 10 0 0 0 2 12c0 1.61.39 3.13 1.05 4.5l3.33-2.59Z"
-      />
-      <path
-        fill="#EA4335"
-        d="M12 5.96c1.47 0 2.79.51 3.83 1.51l2.87-2.87C16.95 2.97 14.7 2 12 2a9.99 9.99 0 0 0-8.95 5.5l3.33 2.59C7.17 7.72 9.39 5.96 12 5.96Z"
-      />
     </svg>
   );
 }
@@ -119,15 +93,14 @@ export default function RegisterPage() {
   const t = useTranslations("Register");
   const router = useRouter();
 
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] =
-    useState(false);
-
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] =
-    useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] =
+    useState(false);
 
   const [errors, setErrors] = useState<Errors>({});
   const [isLoading, setIsLoading] = useState(false);
@@ -139,41 +112,29 @@ export default function RegisterPage() {
 
     const newErrors: Errors = {};
 
-    /* =========================
-       NAMA
-    ========================= */
-
+    // Validasi nama
     if (!name.trim()) {
       newErrors.name = t("nameRequired");
     }
 
-    /* =========================
-       EMAIL
-    ========================= */
-
+    // Validasi email
     if (!email.trim()) {
       newErrors.email = t("emailRequired");
     } else if (
-      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
+      !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())
     ) {
       newErrors.email = t("invalidEmail");
     }
 
-    /* =========================
-       PASSWORD
-    ========================= */
-
-    if (!password.trim()) {
+    // Validasi password
+    if (!password) {
       newErrors.password = t("passwordRequired");
     } else if (password.length < 8) {
       newErrors.password = t("passwordMinLength");
     }
 
-    /* =========================
-       KONFIRMASI PASSWORD
-    ========================= */
-
-    if (!confirmPassword.trim()) {
+    // Validasi konfirmasi password
+    if (!confirmPassword) {
       newErrors.confirmPassword =
         t("confirmPasswordRequired");
     } else if (confirmPassword !== password) {
@@ -183,55 +144,65 @@ export default function RegisterPage() {
 
     setErrors(newErrors);
 
-    /* =========================
-       JIKA ADA ERROR
-    ========================= */
-
     if (Object.keys(newErrors).length > 0) {
       return;
     }
 
-    /* =========================
-       REGISTER SUPABASE
-    ========================= */
-
     setIsLoading(true);
 
-    const { error } = await supabase.auth.signUp({
-      email: email.trim(),
-      password,
-      options: {
-        data: {
-          nama: name.trim(),
+    try {
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            nama: name.trim(),
+          },
         },
-      },
-    });
-
-    if (error) {
-      setIsLoading(false);
-
-      setErrors({
-        email: error.message,
       });
 
-      return;
+      if (error) {
+        setErrors({
+          email: error.message,
+        });
+
+        return;
+      }
+
+      if (!data.user) {
+        setErrors({
+          email: "Pendaftaran gagal. Silakan coba kembali.",
+        });
+
+        return;
+      }
+
+      // Register berhasil
+sessionStorage.setItem(
+  "sisarpras-register-login",
+  JSON.stringify({
+    email: email.trim(),
+    password,
+  })
+);
+
+router.push(`/${locale}/login`);
+    } catch (error) {
+      console.error("Register error:", error);
+
+      setErrors({
+        email:
+          "Terjadi gangguan koneksi. Silakan coba kembali.",
+      });
+    } finally {
+      setIsLoading(false);
     }
-
-    /* =========================
-       REGISTER BERHASIL
-    ========================= */
-
-    setIsLoading(false);
-
-    router.push(`/${locale}`);
   };
 
   return (
     <main className={styles.registerPage}>
       <div className={styles.registerCard}>
-
         {/* FOTO SEKOLAH */}
-
         <div className={styles.registerImage}>
           <img
             src="/school-login.jpeg"
@@ -240,11 +211,8 @@ export default function RegisterPage() {
         </div>
 
         {/* FORM REGISTER */}
-
         <div className={styles.registerForm}>
-
           {/* HEADING */}
-
           <div className={styles.registerHeading}>
             <h1>{t("title")}</h1>
 
@@ -255,13 +223,8 @@ export default function RegisterPage() {
             </p>
           </div>
 
-          <form
-            onSubmit={handleSubmit}
-            noValidate
-          >
-
+          <form onSubmit={handleSubmit} noValidate>
             {/* NAMA LENGKAP */}
-
             <div className={styles.formGroup}>
               <label htmlFor="name">
                 {t("name")}
@@ -269,18 +232,14 @@ export default function RegisterPage() {
 
               <div
                 className={`${styles.inputWrapper} ${
-                  errors.name
-                    ? styles.inputError
-                    : ""
+                  errors.name ? styles.inputError : ""
                 }`}
               >
                 <input
                   id="name"
                   name="name"
                   type="text"
-                  placeholder={t(
-                    "namePlaceholder"
-                  )}
+                  placeholder={t("namePlaceholder")}
                   value={name}
                   onChange={(event) => {
                     setName(event.target.value);
@@ -304,7 +263,6 @@ export default function RegisterPage() {
             </div>
 
             {/* EMAIL */}
-
             <div className={styles.formGroup}>
               <label htmlFor="email">
                 {t("email")}
@@ -312,9 +270,7 @@ export default function RegisterPage() {
 
               <div
                 className={`${styles.inputWrapper} ${
-                  errors.email
-                    ? styles.inputError
-                    : ""
+                  errors.email ? styles.inputError : ""
                 }`}
               >
                 <MailIcon />
@@ -323,9 +279,7 @@ export default function RegisterPage() {
                   id="email"
                   name="email"
                   type="email"
-                  placeholder={t(
-                    "emailPlaceholder"
-                  )}
+                  placeholder={t("emailPlaceholder")}
                   value={email}
                   onChange={(event) => {
                     setEmail(event.target.value);
@@ -349,7 +303,6 @@ export default function RegisterPage() {
             </div>
 
             {/* PASSWORD */}
-
             <div className={styles.formGroup}>
               <label htmlFor="password">
                 {t("password")}
@@ -357,9 +310,7 @@ export default function RegisterPage() {
 
               <div
                 className={`${styles.inputWrapper} ${
-                  errors.password
-                    ? styles.inputError
-                    : ""
+                  errors.password ? styles.inputError : ""
                 }`}
               >
                 <LockIcon />
@@ -367,14 +318,8 @@ export default function RegisterPage() {
                 <input
                   id="password"
                   name="password"
-                  type={
-                    showPassword
-                      ? "text"
-                      : "password"
-                  }
-                  placeholder={t(
-                    "passwordPlaceholder"
-                  )}
+                  type={showPassword ? "text" : "password"}
+                  placeholder={t("passwordPlaceholder")}
                   value={password}
                   onChange={(event) => {
                     setPassword(event.target.value);
@@ -413,7 +358,6 @@ export default function RegisterPage() {
             </div>
 
             {/* KONFIRMASI PASSWORD */}
-
             <div className={styles.formGroup}>
               <label htmlFor="confirmPassword">
                 {t("confirmPassword")}
@@ -448,8 +392,7 @@ export default function RegisterPage() {
                     if (errors.confirmPassword) {
                       setErrors((prev) => ({
                         ...prev,
-                        confirmPassword:
-                          undefined,
+                        confirmPassword: undefined,
                       }));
                     }
                   }}
@@ -486,46 +429,22 @@ export default function RegisterPage() {
             </div>
 
             {/* INFO PASSWORD */}
-
             <div className={styles.passwordInfo}>
               {t("passwordInfo")}
             </div>
 
-            {/* DAFTAR */}
-
+            {/* TOMBOL DAFTAR */}
             <button
               type="submit"
               className={styles.registerButton}
               disabled={isLoading}
             >
               {isLoading
-                ? "Mendaftarkan..."
+                ? "Memproses..."
                 : t("registerButton")}
             </button>
 
-            {/* DIVIDER */}
-
-            <div className={styles.divider}>
-              <span></span>
-              <p>{t("or")}</p>
-              <span></span>
-            </div>
-
-            {/* GOOGLE */}
-
-            <button
-              type="button"
-              className={styles.googleButton}
-            >
-              <GoogleIcon />
-
-              <span>
-                {t("googleButton")}
-              </span>
-            </button>
-
             {/* LOGIN */}
-
             <div className={styles.loginLink}>
               <span>
                 {t("alreadyHaveAccount")}
@@ -535,7 +454,6 @@ export default function RegisterPage() {
                 {t("loginButton")}
               </a>
             </div>
-
           </form>
         </div>
       </div>

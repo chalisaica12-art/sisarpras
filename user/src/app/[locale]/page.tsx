@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/lib/supabase";
 import Link from "next/link";
 import {
@@ -129,6 +129,14 @@ const TEMPLATE_FROM_DB: Record<string, string> = {
   informasi_layanan: "Informasi Layanan",
 };
 
+const TEMPLATE_COLORS: Record<string, { color: string; background: string; badge: string }> = {
+  "Layanan Pengaduan": { color: "#203c82", background: "#dfe9ff", badge: "#edf2ff" },
+  "Pengumuman Terjadwal": { color: "#68a318", background: "#e3f5c9", badge: "#f0f9e5" },
+  "Bantuan Cepat": { color: "#203c82", background: "#dce7ff", badge: "#edf3ff" },
+  "Informasi Penting": { color: "#d56d14", background: "#ffe3cd", badge: "#fff2e8" },
+  "Informasi Layanan": { color: "#6734bd", background: "#eadcff", badge: "#f4edff" },
+};
+
 /* =========================
    HERO DATA
 ========================= */
@@ -165,6 +173,7 @@ export default function HomePage() {
 
   const [heroIndex, setHeroIndex] = useState(0);
   const [infoIndex, setInfoIndex] = useState(0);
+  const infoCardsRef = useRef<HTMLDivElement>(null);
   const [information, setInformation] = useState<Information[]>([]);
 
   /* =========================
@@ -389,17 +398,86 @@ export default function HomePage() {
      INFORMATION CONTROL
   ========================= */
 
-  function nextInfo() {
-    if (information.length <= 4) return;
+  const programmaticScrollRef = useRef(false);
+  const scrollTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-    setInfoIndex((current) => {
-      const maxIndex = information.length - 4;
-      return Math.min(current + 1, maxIndex);
-    });
+  useEffect(() => {
+    return () => {
+      if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    };
+  }, []);
+
+  function goToInfo(index: number) {
+    const container = infoCardsRef.current;
+    if (!container) return;
+
+    const cards = container.querySelectorAll<HTMLElement>(
+      `.${styles.infoCard}`
+    );
+    const target = cards[index];
+    if (!target) return;
+
+    // Kartu aktif ditentukan langsung oleh klik (panah / kartu / titik)
+    setInfoIndex(index);
+
+    // Cegah onScroll menimpa index saat animasi scroll berjalan
+    programmaticScrollRef.current = true;
+    if (scrollTimerRef.current) clearTimeout(scrollTimerRef.current);
+    scrollTimerRef.current = setTimeout(() => {
+      programmaticScrollRef.current = false;
+    }, 600);
+
+    // Tampilkan kartu aktif di tengah (hanya berpengaruh jika kartu overflow)
+    const left =
+      target.offsetLeft -
+      container.offsetLeft -
+      (container.clientWidth - target.offsetWidth) / 2;
+
+    container.scrollTo({ left, behavior: "smooth" });
+  }
+
+  function nextInfo() {
+    if (infoIndex >= information.length - 1) return;
+    goToInfo(infoIndex + 1);
   }
 
   function previousInfo() {
-    setInfoIndex((current) => Math.max(current - 1, 0));
+    if (infoIndex <= 0) return;
+    goToInfo(infoIndex - 1);
+  }
+
+  // Sinkronkan kartu aktif saat user menggeser (swipe) manual
+  function handleInformationScroll() {
+    if (programmaticScrollRef.current) return;
+
+    const container = infoCardsRef.current;
+    if (!container) return;
+
+    const cards = Array.from(
+      container.querySelectorAll<HTMLElement>(`.${styles.infoCard}`)
+    );
+    if (!cards.length) return;
+
+    const containerCenter = container.clientWidth / 2;
+    let closestIndex = 0;
+    let closestDistance = Number.POSITIVE_INFINITY;
+
+    cards.forEach((card, index) => {
+      const cardCenter =
+        card.offsetLeft -
+        container.offsetLeft +
+        card.offsetWidth / 2 -
+        container.scrollLeft;
+      const distance = Math.abs(cardCenter - containerCenter);
+      if (distance < closestDistance) {
+        closestDistance = distance;
+        closestIndex = index;
+      }
+    });
+
+    setInfoIndex((current) =>
+      current === closestIndex ? current : closestIndex
+    );
   }
 
   return (
@@ -596,198 +674,172 @@ export default function HomePage() {
         </div>
 
         {/* CAROUSEL */}
-
         <div className={styles.infoCarousel}>
-
           <button
             type="button"
             className={styles.carouselArrow}
             onClick={previousInfo}
-            disabled={infoIndex === 0}
-            aria-label={
-              t("previousInformation")
-            }
+            disabled={infoIndex <= 0}
+            aria-label={t("previousInformation")}
           >
             <ChevronLeft />
           </button>
 
-          <div className={styles.infoCards}>
-
+          <div
+            ref={infoCardsRef}
+            className={styles.infoCards}
+            onScroll={handleInformationScroll}
+          >
             {information.length === 0 ? (
               <div className={styles.infoEmpty}>
-                Belum ada informasi aktif.
+                {t("noActiveInformation")}
               </div>
             ) : (
-              information
-                .slice(infoIndex, infoIndex + 4)
-                .map((item) => (
-                  <article
-                    key={item.id}
-                    className={styles.infoCard}
-                  >
-                    <div className={styles.cardTop}>
-                      <div
-                        className={`${styles.iconBox} ${
-                          item.template === "Informasi Penting"
-                            ? styles.orange
-                            : styles.blue
-                        }`}
-                      >
-                        {item.template === "Informasi Penting" ? (
-                          <AlertIcon />
-                        ) : (
-                          <InfoIcon />
-                        )}
-                      </div>
-
-                      <span
-                        className={`${styles.badge} ${styles.activeBadge}`}
-                      >
-                        {item.badge || "Aktif"}
-                      </span>
+              information.map((item, itemIndex) => (
+                <article
+                  key={item.id}
+                  className={`${styles.infoCard} ${
+                    itemIndex === infoIndex
+                      ? styles.infoCardActive
+                      : styles.infoCardInactive
+                  }`}
+                  onClick={() => goToInfo(itemIndex)}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === "Enter" || event.key === " ") {
+                      event.preventDefault();
+                      goToInfo(itemIndex);
+                    }
+                  }}
+                  aria-label={`Pilih informasi ${item.judul}`}
+                >
+                  <div className={styles.cardTop}>
+                    <div
+                      className={styles.iconBox}
+                      style={{
+                        color: TEMPLATE_COLORS[item.template]?.color ?? "#203c82",
+                        backgroundColor: TEMPLATE_COLORS[item.template]?.background ?? "#dfe9ff",
+                      }}
+                    >
+                      {item.template === "Informasi Penting" ? <AlertIcon /> : <InfoIcon />}
                     </div>
-
-                    <span className={styles.cardType}>
-                      {item.template}
+                    <span
+                      className={`${styles.badge} ${styles.activeBadge}`}
+                      style={{
+                        color: TEMPLATE_COLORS[item.template]?.color ?? "#5473a7",
+                        backgroundColor: TEMPLATE_COLORS[item.template]?.badge ?? "#edf4ff",
+                      }}
+                    >
+                      {item.badge || "Aktif"}
                     </span>
+                  </div>
 
-                    <h3>{item.judul}</h3>
+                  <span className={styles.cardType}>{item.template}</span>
+                  <h3>{item.judul}</h3>
 
-                    {item.template === "Layanan Pengaduan" && (
-                      <>
-                        {(item.hari || item.jam) && (
-                          <div className={styles.timeBox}>
-                            <span>{item.hari || "Jam layanan"}</span>
-                            <strong>{item.jam || "-"}</strong>
-                          </div>
-                        )}
+                  {item.template === "Layanan Pengaduan" && (
+                    <>
+                      {(item.hari || item.jam) && (
+                        <div className={styles.timeBox}>
+                          <span>{item.hari || "Jam layanan"}</span>
+                          <strong>{item.jam || "-"}</strong>
+                        </div>
+                      )}
+                      {item.isi && <div className={styles.cardDescription}>{item.isi}</div>}
+                    </>
+                  )}
 
-                        {item.isi && (
-                          <div className={styles.cardDescription}>
-                            {item.isi}
-                          </div>
-                        )}
-                      </>
-                    )}
+                  {item.template === "Pengumuman Terjadwal" && (
+                    <>
+                      {item.isi && <div className={styles.cardDescription}>{item.isi}</div>}
+                      {item.lokasi && (
+                        <div className={styles.cardInfo}>
+                          <InfoIcon />
+                          <span>{item.lokasi}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
 
-                    {item.template === "Pengumuman Terjadwal" && (
-                      <>
-                        {item.isi && (
-                          <div className={styles.cardDescription}>
-                            {item.isi}
-                          </div>
-                        )}
+                  {item.template === "Bantuan Cepat" && (
+                    <>
+                      {item.isi && <div className={styles.cardDescription}>{item.isi}</div>}
+                      {item.telepon && (
+                        <div className={styles.cardInfo}>
+                          <InfoIcon />
+                          <span>{item.telepon}</span>
+                        </div>
+                      )}
+                      {item.whatsapp && (
+                        <div className={styles.cardInfo}>
+                          <InfoIcon />
+                          <span>Teks 1: {item.whatsapp}</span>
+                        </div>
+                      )}
+                      {item.jam && (
+                        <div className={styles.cardInfo}>
+                          <InfoIcon />
+                          <span>Teks 2: {item.jam}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
 
-                        {item.lokasi && (
-                          <div className={styles.cardInfo}>
-                            <InfoIcon />
-                            <span>{item.lokasi}</span>
-                          </div>
-                        )}
+                  {item.template === "Informasi Penting" && (
+                    <>
+                      {item.isi && <div className={styles.cardDescription}>{item.isi}</div>}
+                      {item.lokasi && (
+                        <div className={styles.cardInfo}>
+                          <InfoIcon />
+                          <span>{item.lokasi}</span>
+                        </div>
+                      )}
+                      {item.periode && (
+                        <div className={styles.cardInfo}>
+                          <InfoIcon />
+                          <span>{item.periode}</span>
+                        </div>
+                      )}
+                    </>
+                  )}
 
-                        {item.periode && (
-                          <div className={styles.cardInfo}>
-                            <InfoIcon />
-                            <span>{item.periode}</span>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {item.template === "Bantuan Cepat" && (
-                      <>
-                        {item.isi && (
-                          <div className={styles.cardDescription}>
-                            {item.isi}
-                          </div>
-                        )}
-
-                        {item.telepon && (
-                          <div className={styles.cardInfo}>
-                            <InfoIcon />
-                            <span>{item.telepon}</span>
-                          </div>
-                        )}
-
-                        {item.whatsapp && (
-                          <div className={styles.cardInfo}>
-                            <InfoIcon />
-                            <span>{item.whatsapp}</span>
-                          </div>
-                        )}
-
-                        {item.jam && (
-                          <div className={styles.cardInfo}>
-                            <ClockIcon />
-                            <span>{item.jam}</span>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {item.template === "Informasi Penting" && (
-                      <>
-                        {item.isi && (
-                          <div className={styles.cardDescription}>
-                            {item.isi}
-                          </div>
-                        )}
-
-                        {item.lokasi && (
-                          <div className={styles.cardInfo}>
-                            <InfoIcon />
-                            <span>{item.lokasi}</span>
-                          </div>
-                        )}
-
-                        {item.periode && (
-                          <div className={styles.cardInfo}>
-                            <InfoIcon />
-                            <span>{item.periode}</span>
-                          </div>
-                        )}
-                      </>
-                    )}
-
-                    {item.template === "Informasi Layanan" && (
-                      <>
-                        {item.isi && (
-                          <div className={styles.cardDescription}>
-                            {item.isi}
-                          </div>
-                        )}
-
-                        {item.teksTombol && (
-                          <Link
-                            href={item.link || `/${locale}/lapor`}
-                            className={styles.cardInfo}
-                          >
-                            <span>{item.teksTombol} →</span>
-                          </Link>
-                        )}
-                      </>
-                    )}
-                  </article>
-                ))
+                  {item.template === "Informasi Layanan" && item.isi && (
+                    <div className={styles.cardDescription}>{item.isi}</div>
+                  )}
+                </article>
+              ))
             )}
-
           </div>
 
           <button
             type="button"
             className={styles.carouselArrow}
             onClick={nextInfo}
-            disabled={infoIndex >= Math.max(information.length - 4, 0)}
-            aria-label={
-              t("nextInformation")
-            }
+            disabled={infoIndex >= information.length - 1}
+            aria-label={t("nextInformation")}
           >
             <ChevronRight />
           </button>
-
         </div>
 
-
+        {/* INDIKATOR CAROUSEL INFORMASI */}
+        {information.length > 0 && (
+          <div className={styles.infoBottom}>
+            <div className={styles.infoDots} aria-label="Posisi informasi">
+              {information.map((item, index) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => goToInfo(index)}
+                  aria-label={`Tampilkan informasi ${index + 1}: ${item.judul}`}
+                  aria-current={infoIndex === index ? "true" : undefined}
+                  className={infoIndex === index ? styles.dotActive : ""}
+                />
+              ))}
+            </div>
+          </div>
+        )}
 
       </section>
 
